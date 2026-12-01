@@ -1,6 +1,8 @@
 package dev.dan.dicecalc
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,6 +17,7 @@ import dev.dan.dicecalc.data.validateCustomDie
 import dev.dan.dicecalc.engine.DiceEngine
 import dev.dan.dicecalc.engine.DiceParseException
 import dev.dan.dicecalc.engine.RandomOrgClient
+import dev.dan.dicecalc.engine.RandomOrgException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -52,6 +55,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var apiKey by mutableStateOf(apiKeyStore.load().orEmpty())
         private set
 
+    var useRandomOrg by mutableStateOf(apiKeyStore.isRandomOrgEnabled())
+        private set
+
     var settingsMessage by mutableStateOf<String?>(null)
         private set
 
@@ -63,6 +69,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val hasApiKey: Boolean
         get() = apiKey.isNotBlank()
+
+    var networkPermissionGranted by mutableStateOf(hasInternetPermission())
+        private set
+
+    var networkPermissionPrompt by mutableStateOf(false)
+        private set
+
+    var networkHelpVisible by mutableStateOf(false)
+        private set
+
+    val needsNetworkSettings: Boolean
+        get() = hasApiKey && useRandomOrg && (!networkPermissionGranted || networkHelpVisible)
+
+    private fun hasInternetPermission(): Boolean {
+        return getApplication<Application>().checkSelfPermission(Manifest.permission.INTERNET) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    fun refreshNetworkPermission() {
+        networkPermissionGranted = hasInternetPermission()
+        if (networkPermissionGranted) {
+            networkPermissionPrompt = false
+        }
+    }
+
+    fun dismissNetworkPermissionPrompt() {
+        networkPermissionPrompt = false
+    }
+
+    fun updateUseRandomOrg(enabled: Boolean) {
+        useRandomOrg = enabled
+        apiKeyStore.setRandomOrgEnabled(enabled)
+        if (!enabled) {
+            networkPermissionPrompt = false
+            networkHelpVisible = false
+        } else {
+            refreshNetworkPermission()
+            if (hasApiKey && !networkPermissionGranted) {
+                networkPermissionPrompt = true
+            }
+        }
+    }
 
     fun updateExpression(value: String) {
         expression = value
@@ -93,22 +141,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         error = null
         fallbackMessage = null
         isRolling = true
+        refreshNetworkPermission()
         val key = apiKey.trim()
 
         viewModelScope.launch {
+            networkHelpVisible = false
             var source = RandomSource.LOCAL
             var fallback: String? = null
             try {
-                val rolled = if (key.isNotEmpty() && parsed.specs.isNotEmpty()) {
-                    try {
-                        val raw = withContext(Dispatchers.IO) {
-                            randomOrgClient.generate(key, parsed.specs)
-                        }
-                        source = RandomSource.RANDOM_ORG
-                        parsed.rollWithRaw(raw)
-                    } catch (e: Exception) {
-                        fallback = e.message ?: "Random.org is unavailable."
+                val rolled = if (key.isNotEmpty() && useRandomOrg && parsed.specs.isNotEmpty()) {
+                    if (!networkPermissionGranted) {
+                        networkHelpVisible = true
+                        fallback = "Network access is disabled for Dice Calc. " +
+                            "Enable it in App info → Permissions → Network."
                         parsed.rollLocal(secureRandom)
+                    } else {
+                        try {
+                            val raw = withContext(Dispatchers.IO) {
+                                randomOrgClient.generate(key, parsed.specs)
+                            }
+                            source = RandomSource.RANDOM_ORG
+                            parsed.rollWithRaw(raw)
+                        } catch (e: Exception) {
+                            if (e is RandomOrgException && e.networkProblem) {
+                                networkHelpVisible = true
+                            }
+                            fallback = e.message ?: "Random.org is unavailable."
+                            parsed.rollLocal(secureRandom)
+                        }
                     }
                 } else {
                     parsed.rollLocal(secureRandom)
@@ -139,6 +199,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         error = null
         lastSource = null
         fallbackMessage = null
+        networkHelpVisible = false
     }
 
     fun saveApiKey(value: String) {
@@ -150,6 +211,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (apiKeyStore.save(clean)) {
             apiKey = clean
             settingsMessage = "Random.org key saved."
+            refreshNetworkPermission()
+            networkPermissionPrompt = useRandomOrg && !networkPermissionGranted
         } else {
             settingsMessage = "Could not save the key on this device."
         }
@@ -159,6 +222,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         apiKeyStore.clear()
         apiKey = ""
         settingsMessage = "Random.org key removed."
+        networkPermissionPrompt = false
+        networkHelpVisible = false
     }
 
     fun saveDie(die: CustomDie): String? {

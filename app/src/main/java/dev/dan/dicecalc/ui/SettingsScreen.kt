@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,19 +29,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.dan.dicecalc.MainViewModel
 
 private const val RANDOM_ORG_INFO =
     "Dice Calc is completely offline by default. Using a Random.org API key is completely " +
-        "optional and adds latency to each roll. If no API key is provided, the app falls back " +
-        "to its own SecureRandom generator.\n\n" +
-        "If you provide a key, the app uses the INTERNET permission included in the APK to contact " +
-        "api.random.org. Android grants that permission at install time; no network request is " +
-        "made without a saved key. The key is stored encrypted on this device.\n\n" +
+        "optional and adds latency to each roll. If no API key is provided, or if Random.org is " +
+        "switched off, the app uses its own SecureRandom generator.\n\n" +
+        "If you provide a key and leave Random.org on, the app uses the INTERNET permission " +
+        "included in the APK to contact api.random.org. Android grants that permission at " +
+        "install time; no network request is made while Random.org is off. The key is stored " +
+        "encrypted on this device and is kept when you turn Random.org off.\n\n" +
+        "On GrapheneOS the Network permission can be switched off in App info → Permissions. " +
+        "Dice Calc checks it before an online roll and offers a shortcut to App info. Stock " +
+        "Android has no per-app INTERNET toggle; there, only a network failure can be detected.\n\n" +
         "Random.org's free Developer keys are intended for light use and have daily request and " +
         "bit limits."
 
@@ -49,6 +57,11 @@ fun SettingsScreen(viewModel: MainViewModel) {
     var showInfo by remember { mutableStateOf(false) }
     var showKey by remember { mutableStateOf(false) }
     var keyDraft by remember { mutableStateOf(viewModel.apiKey) }
+    val context = LocalContext.current
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshNetworkPermission()
+    }
 
     Column(
         modifier = Modifier
@@ -81,7 +94,8 @@ fun SettingsScreen(viewModel: MainViewModel) {
 
                 Text(
                     "Paste a personal Random.org API key to use physical entropy when the " +
-                        "network is available. Leave it blank to stay fully offline.",
+                        "network is available. Leave it blank — or turn Random.org off below — " +
+                        "to use local randomness.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -144,12 +158,63 @@ fun SettingsScreen(viewModel: MainViewModel) {
                     )
                 }
 
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Use Random.org",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            if (viewModel.hasApiKey) {
+                                "Keep the key saved, but use local randomness instead."
+                            } else {
+                                "Save a key first; this is off until then."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = viewModel.useRandomOrg && viewModel.hasApiKey,
+                        onCheckedChange = viewModel::updateUseRandomOrg,
+                        enabled = viewModel.hasApiKey
+                    )
+                }
+
                 Text(
                     "The key is stored encrypted on this device. No network request is made " +
-                        "without a saved key.",
+                        "while Random.org is off.",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        if (viewModel.hasApiKey && viewModel.useRandomOrg && !viewModel.networkPermissionGranted) {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "Network access is off",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    Text(
+                        "Dice Calc can't reach Random.org until you allow network access. " +
+                            "On GrapheneOS, open App info → Permissions → Network.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    Button(onClick = { openAppInfo(context) }) {
+                        Text("Open app info")
+                    }
+                }
             }
         }
 
@@ -164,10 +229,16 @@ fun SettingsScreen(viewModel: MainViewModel) {
             ) {
                 Text("Randomness", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    if (viewModel.hasApiKey) {
-                        "Random.org when reachable; local SecureRandom fallback."
-                    } else {
-                        "Local SecureRandom. The app makes no network requests."
+                    when {
+                        !viewModel.hasApiKey -> {
+                            "Local SecureRandom. The app makes no network requests."
+                        }
+                        !viewModel.useRandomOrg -> {
+                            "Local SecureRandom. The key is saved, but Random.org is off."
+                        }
+                        else -> {
+                            "Random.org when reachable; local SecureRandom fallback."
+                        }
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -185,6 +256,35 @@ fun SettingsScreen(viewModel: MainViewModel) {
             confirmButton = {
                 TextButton(onClick = { showInfo = false }) {
                     Text("Got it")
+                }
+            }
+        )
+    }
+
+    if (viewModel.networkPermissionPrompt) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissNetworkPermissionPrompt,
+            title = { Text("Network access is off") },
+            text = {
+                Text(
+                    "Dice Calc can't reach Random.org until you allow network access. " +
+                        "On GrapheneOS, open App info → Permissions → Network. " +
+                        "The key stays saved; rolls use local randomness meanwhile."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.dismissNetworkPermissionPrompt()
+                        openAppInfo(context)
+                    }
+                ) {
+                    Text("Open app info")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissNetworkPermissionPrompt) {
+                    Text("Not now")
                 }
             }
         )

@@ -11,6 +11,12 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.DiceCalc">
 
+        <!-- GrapheneOS: expose the Network toggle through checkSelfPermission instead of
+             pretending the permission is granted. Harmless on stock Android. -->
+        <meta-data
+            android:name="android.permission.INTERNET.mode"
+            android:value="runtime" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

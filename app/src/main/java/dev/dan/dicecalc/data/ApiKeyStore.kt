@@ -36,6 +36,14 @@ class ApiKeyStore(context: Context) {
         prefs.edit().remove(KEY_API_KEY).apply()
     }
 
+    fun isRandomOrgEnabled(): Boolean {
+        return prefs.getBoolean(KEY_USE_RANDOM_ORG, true)
+    }
+
+    fun setRandomOrgEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_USE_RANDOM_ORG, enabled).apply()
+    }
+
     private fun encrypt(plainText: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
@@ -81,6 +89,7 @@ class ApiKeyStore(context: Context) {
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "dicecalc_random_org_key"
         const val KEY_API_KEY = "random_org_api_key"
+        const val KEY_USE_RANDOM_ORG = "use_random_org"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val IV_SIZE = 12
     }

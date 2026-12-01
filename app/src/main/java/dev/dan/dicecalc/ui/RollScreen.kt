@@ -25,11 +25,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.dan.dicecalc.MainViewModel
 import dev.dan.dicecalc.RandomSource
 import dev.dan.dicecalc.data.HistoryEntry
@@ -39,6 +42,10 @@ import dev.dan.dicecalc.data.RollResult
 @Composable
 fun RollScreen(viewModel: MainViewModel) {
     val focusManager = LocalFocusManager.current
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshNetworkPermission()
+    }
 
     Column(
         modifier = Modifier
@@ -241,10 +248,18 @@ private fun HistoryCard(entry: HistoryEntry, onClick: () -> Unit) {
 
 @Composable
 private fun RandomnessStatus(viewModel: MainViewModel) {
+    val context = LocalContext.current
     val sourceText = when {
-        viewModel.isRolling && viewModel.hasApiKey -> "Contacting Random.org…"
+        viewModel.isRolling && viewModel.hasApiKey && viewModel.useRandomOrg -> {
+            "Contacting Random.org…"
+        }
         viewModel.lastSource == RandomSource.RANDOM_ORG -> "Randomness: Random.org"
-        viewModel.lastSource == RandomSource.LOCAL && viewModel.hasApiKey -> "Randomness: local fallback"
+        viewModel.lastSource == RandomSource.LOCAL &&
+            viewModel.hasApiKey && viewModel.useRandomOrg -> "Randomness: local fallback"
+        viewModel.lastSource == RandomSource.LOCAL &&
+            viewModel.hasApiKey && !viewModel.useRandomOrg -> {
+            "Randomness: local SecureRandom (Random.org off)"
+        }
         viewModel.lastSource == RandomSource.LOCAL -> "Randomness: local SecureRandom"
         else -> null
     }
@@ -266,6 +281,11 @@ private fun RandomnessStatus(viewModel: MainViewModel) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error
         )
+    }
+    if (viewModel.needsNetworkSettings) {
+        TextButton(onClick = { openAppInfo(context) }) {
+            Text("Open app info → Permissions")
+        }
     }
 }
 

@@ -27,12 +27,17 @@ By default the app uses Android's `SecureRandom`. It is a cryptographically stro
 it is not physical entropy.
 
 You can optionally paste a personal Random.org API key in **Settings → Random.org** to use
-RANDOM.ORG's atmospheric-noise values. Requests are made only when a key is saved. If the
+RANDOM.ORG's atmospheric-noise values. The key can stay saved while the **Use Random.org**
+switch is off; in that case rolls use `SecureRandom` and no network request is made. If the
 network, key, or quota fails, the app falls back to `SecureRandom` and shows a fallback notice.
 
 The APK includes the `INTERNET` permission so this optional feature can work. Android grants
-that permission at install time; the app does not make a network request without a saved key.
-The key is encrypted with an Android Keystore key and stored app-privately.
+that permission at install time; the app does not make a network request while Random.org is
+off. The key is encrypted with an Android Keystore key and stored app-privately.
+
+On GrapheneOS, the per-app Network permission can be disabled. Dice Calc checks it before an
+online roll and offers a shortcut to App info → Permissions when it is off. Stock Android has
+no per-app INTERNET toggle; there, only an actual network failure can be detected.
 
 Random.org's free Developer keys are limited (roughly 1,000 requests/day and 250,000 bits/day).
 For a roll-by-roll app, that is fine for personal use but not for heavy use.

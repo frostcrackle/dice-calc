@@ -8,7 +8,10 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-class RandomOrgException(message: String) : Exception(message)
+class RandomOrgException(
+    message: String,
+    val networkProblem: Boolean = false
+) : Exception(message)
 
 class RandomOrgClient {
     suspend fun generate(apiKey: String, specs: List<DiceSpec>): List<IntArray> {
@@ -81,7 +84,15 @@ class RandomOrgClient {
         } catch (e: RandomOrgException) {
             throw e
         } catch (e: IOException) {
-            throw RandomOrgException("Could not reach Random.org: ${e.message ?: "network error"}.")
+            throw RandomOrgException(
+                "Could not reach Random.org: ${e.message ?: "network error"}.",
+                networkProblem = true
+            )
+        } catch (e: SecurityException) {
+            throw RandomOrgException(
+                "Network access is disabled for Dice Calc.",
+                networkProblem = true
+            )
         } finally {
             connection?.disconnect()
         }
