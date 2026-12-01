@@ -6,14 +6,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.random.Random
+import java.util.Random
 
 class DiceEngineTest {
 
     @Test
     fun standardExpressionStaysInRange() {
         repeat(200) {
-            val result = DiceEngine.roll("d6 + d4 + d100", emptyList(), Random(it))
+            val result = DiceEngine.roll("d6 + d4 + d100", emptyList(), Random(it.toLong()))
             assertTrue("total was ${result.total}", result.total in 3L..110L)
             assertEquals(3, result.details.size)
         }
@@ -22,7 +22,7 @@ class DiceEngineTest {
     @Test
     fun percentDieIsOneToOneHundred() {
         repeat(100) {
-            val result = DiceEngine.roll("d%", emptyList(), Random(it))
+            val result = DiceEngine.roll("d%", emptyList(), Random(it.toLong()))
             assertTrue(result.total in 1L..100L)
         }
     }
@@ -31,14 +31,14 @@ class DiceEngineTest {
     fun arithmeticPrecedenceAndParentheses() {
         assertEquals(20L, DiceEngine.roll("(2+3)*4", emptyList()).total)
 
-        val result = DiceEngine.roll("2d6 + 3 * 2", emptyList(), Random(7))
+        val result = DiceEngine.roll("2d6 + 3 * 2", emptyList(), Random(7L))
         assertEquals(result.details.first().subtotal + 6, result.total)
     }
 
     @Test
     fun inlineCustomFaces() {
         repeat(50) {
-            val result = DiceEngine.roll("d{1,1,2}", emptyList(), Random(it))
+            val result = DiceEngine.roll("d{1,1,2}", emptyList(), Random(it.toLong()))
             assertTrue(result.total == 1L || result.total == 2L)
         }
     }
@@ -53,7 +53,7 @@ class DiceEngineTest {
         var ones = 0
         var sixes = 0
         repeat(1_000) {
-            val total = DiceEngine.roll("1{Loaded}", listOf(loaded), Random(it)).total
+            val total = DiceEngine.roll("1{Loaded}", listOf(loaded), Random(it.toLong())).total
             if (total == 1L) ones++
             if (total == 6L) sixes++
         }
@@ -67,7 +67,7 @@ class DiceEngineTest {
             name = "Coin",
             faces = listOf(DieFace(-1, 1), DieFace(1, 1))
         )
-        val result = DiceEngine.roll("10{Coin}", listOf(coin), Random(3))
+        val result = DiceEngine.roll("10{Coin}", listOf(coin), Random(3L))
         assertEquals(10, result.details.single().values.size)
         assertEquals(result.details.single().values.sumOf { it.toLong() }, result.total)
     }
@@ -101,5 +101,42 @@ class DiceEngineTest {
         assertThrows(DiceParseException::class.java) {
             DiceEngine.roll("1001d6", emptyList())
         }
+    }
+
+    @Test
+    fun parserRecordsSpecsForMixedDice() {
+        val parsed = DiceEngine.parse("d6 + d4 + d100", emptyList())
+        assertEquals(3, parsed.specs.size)
+        assertEquals(1, parsed.specs[0].minValue)
+        assertEquals(6, parsed.specs[0].maxValue)
+        assertEquals(4, parsed.specs[1].maxValue)
+        assertEquals(100, parsed.specs[2].maxValue)
+    }
+
+    @Test
+    fun rawValuesAreUsedWithoutRerolling() {
+        val parsed = DiceEngine.parse("d6 + d4 + d100", emptyList())
+        val result = parsed.rollWithRaw(
+            listOf(
+                intArrayOf(6),
+                intArrayOf(4),
+                intArrayOf(100)
+            )
+        )
+        assertEquals(110L, result.total)
+        assertEquals(listOf(6, 4, 100), result.details.map { it.values.single() })
+    }
+
+    @Test
+    fun rawValuesMapToWeightedFaces() {
+        val loaded = CustomDie(
+            id = "loaded",
+            name = "Loaded",
+            faces = listOf(DieFace(1, 3), DieFace(6, 1))
+        )
+        val parsed = DiceEngine.parse("1{Loaded}", listOf(loaded))
+        assertEquals(1L, parsed.rollWithRaw(listOf(intArrayOf(1))).total)
+        assertEquals(1L, parsed.rollWithRaw(listOf(intArrayOf(3))).total)
+        assertEquals(6L, parsed.rollWithRaw(listOf(intArrayOf(4))).total)
     }
 }

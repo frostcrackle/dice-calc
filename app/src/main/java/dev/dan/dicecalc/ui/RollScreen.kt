@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -14,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -29,6 +31,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.dan.dicecalc.MainViewModel
+import dev.dan.dicecalc.RandomSource
 import dev.dan.dicecalc.data.HistoryEntry
 import dev.dan.dicecalc.data.RollDetail
 import dev.dan.dicecalc.data.RollResult
@@ -58,7 +61,7 @@ fun RollScreen(viewModel: MainViewModel) {
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Expression") },
             placeholder = { Text("d6 + d4 + d100") },
-            supportingText = { Text("d6 · 2d8 · d% · d{1,1,2} · 2{My Die}") },
+            supportingText = { Text("d6 · 2d8 · d% · d{1,1,2} · {My Die} / 2{My Die}") },
             singleLine = true,
             isError = viewModel.error != null,
             keyboardOptions = KeyboardOptions(
@@ -79,13 +82,26 @@ fun RollScreen(viewModel: MainViewModel) {
                     viewModel.roll()
                     focusManager.clearFocus()
                 },
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                enabled = !viewModel.isRolling
             ) {
-                Text("Roll")
+                if (viewModel.isRolling) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                } else {
+                    Text("Roll")
+                }
             }
             OutlinedButton(onClick = viewModel::clear) {
                 Text("Clear")
             }
+        }
+
+        if (viewModel.isRolling || viewModel.result != null) {
+            RandomnessStatus(viewModel)
         }
 
         viewModel.error?.let { message ->
@@ -220,6 +236,36 @@ private fun HistoryCard(entry: HistoryEntry, onClick: () -> Unit) {
                 fontWeight = FontWeight.Bold
             )
         }
+    }
+}
+
+@Composable
+private fun RandomnessStatus(viewModel: MainViewModel) {
+    val sourceText = when {
+        viewModel.isRolling && viewModel.hasApiKey -> "Contacting Random.org…"
+        viewModel.lastSource == RandomSource.RANDOM_ORG -> "Randomness: Random.org"
+        viewModel.lastSource == RandomSource.LOCAL && viewModel.hasApiKey -> "Randomness: local fallback"
+        viewModel.lastSource == RandomSource.LOCAL -> "Randomness: local SecureRandom"
+        else -> null
+    }
+
+    sourceText?.let { text ->
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (viewModel.fallbackMessage != null) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        )
+    }
+    viewModel.fallbackMessage?.let { message ->
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error
+        )
     }
 }
 

@@ -1,6 +1,7 @@
 # Dice Calc
 
-A small, offline Android dice calculator. No ads, no tracking, no network permission.
+A small Android dice calculator. No ads, no tracking. It runs fully offline unless you
+optionally add a Random.org API key.
 
 ## Expressions
 
@@ -15,9 +16,26 @@ d{1,1,2,2,3,6}
 
 - `d6`, `2d8`, `d100`, `d%` — standard dice.
 - `d{1,1,2}` — a die whose faces are the listed values. Repeating a value makes it more likely.
-- `{Name}` / `2{Name}` — a named custom die created in the Dice tab.
+- `{Name}` / `2{Name}` / `2d{Name}` — a named custom die created in the Dice tab. `{Name}` rolls
+  one, `2{Name}` rolls two; the leading number is just the dice count.
 - `+ - * /` and parentheses.
 - Unary `+` / `-`.
+
+## Randomness
+
+By default the app uses Android's `SecureRandom`. It is a cryptographically strong local PRNG;
+it is not physical entropy.
+
+You can optionally paste a personal Random.org API key in **Settings → Random.org** to use
+RANDOM.ORG's atmospheric-noise values. Requests are made only when a key is saved. If the
+network, key, or quota fails, the app falls back to `SecureRandom` and shows a fallback notice.
+
+The APK includes the `INTERNET` permission so this optional feature can work. Android grants
+that permission at install time; the app does not make a network request without a saved key.
+The key is encrypted with an Android Keystore key and stored app-privately.
+
+Random.org's free Developer keys are limited (roughly 1,000 requests/day and 250,000 bits/day).
+For a roll-by-roll app, that is fine for personal use but not for heavy use.
 
 ## Custom dice
 
