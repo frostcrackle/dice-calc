@@ -99,7 +99,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             var source = RandomSource.LOCAL
             var fallback: String? = null
             try {
-                val rolled = if (key.isNotEmpty()) {
+                val rolled = if (key.isNotEmpty() && parsed.specs.isNotEmpty()) {
                     try {
                         val raw = withContext(Dispatchers.IO) {
                             randomOrgClient.generate(key, parsed.specs)
