@@ -22,6 +22,13 @@ class RandomOrgClient {
             throw RandomOrgException("This expression has too many dice for Random.org (max 10,000).")
         }
 
+        return withContext(Dispatchers.IO) {
+            val body = post(buildRequest(apiKey, specs))
+            parseResponse(body, specs)
+        }
+    }
+
+    internal fun buildRequest(apiKey: String, specs: List<DiceSpec>): String {
         val lengths = JSONArray()
         val minimums = JSONArray()
         val maximums = JSONArray()
@@ -40,16 +47,12 @@ class RandomOrgClient {
             .put("replacement", true)
             .put("base", 10)
 
-        val request = JSONObject()
+        return JSONObject()
             .put("jsonrpc", "2.0")
             .put("method", "generateIntegerSequences")
             .put("params", params)
             .put("id", 1)
-
-        return withContext(Dispatchers.IO) {
-            val body = post(request.toString())
-            parseResponse(body, specs)
-        }
+            .toString()
     }
 
     private fun post(payload: String): String {
@@ -84,7 +87,7 @@ class RandomOrgClient {
         }
     }
 
-    private fun parseResponse(body: String, specs: List<DiceSpec>): List<IntArray> {
+    internal fun parseResponse(body: String, specs: List<DiceSpec>): List<IntArray> {
         val root = try {
             JSONObject(body)
         } catch (e: Exception) {
