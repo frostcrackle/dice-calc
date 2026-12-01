@@ -5,7 +5,7 @@ plugins {
 }
 
 val releaseVersionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
-val releaseVersionName = (System.getenv("VERSION_NAME") ?: "0.2.0").removePrefix("v")
+val releaseVersionName = (System.getenv("VERSION_NAME") ?: "0.3.0").removePrefix("v")
 
 android {
     namespace = "dev.dan.dicecalc"

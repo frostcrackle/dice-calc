@@ -15,7 +15,9 @@ data class CustomDie(
 
 data class RollDetail(
     val label: String,
-    val values: List<Int>
+    val values: List<Int>,
+    val statsId: String? = null,
+    val statsName: String = label
 ) {
     val subtotal: Long get() = values.sumOf { it.toLong() }
 }
@@ -23,13 +25,15 @@ data class RollDetail(
 data class RollResult(
     val expression: String,
     val total: Long,
-    val details: List<RollDetail>
+    val details: List<RollDetail>,
+    val isBoolean: Boolean = false
 )
 
 data class HistoryEntry(
     val expression: String,
     val total: Long,
-    val timestamp: Long
+    val timestamp: Long,
+    val isBoolean: Boolean = false
 )
 
 fun newCustomDie(): CustomDie = CustomDie(

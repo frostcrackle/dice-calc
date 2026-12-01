@@ -139,4 +139,45 @@ class DiceEngineTest {
         assertEquals(1L, parsed.rollWithRaw(listOf(intArrayOf(3))).total)
         assertEquals(6L, parsed.rollWithRaw(listOf(intArrayOf(4))).total)
     }
+
+    @Test
+    fun exponentiationWorksWithBothOperators() {
+        assertEquals(8L, DiceEngine.roll("2^3", emptyList()).total)
+        assertEquals(8L, DiceEngine.roll("2**3", emptyList()).total)
+        assertEquals(512L, DiceEngine.roll("2^3^2", emptyList()).total)
+        assertEquals(-4L, DiceEngine.roll("-2^2", emptyList()).total)
+
+        val parsed = DiceEngine.parse("d4 ^ 2", emptyList())
+        val result = parsed.rollWithRaw(listOf(intArrayOf(4)))
+        assertEquals(16L, result.total)
+    }
+
+    @Test
+    fun comparisonsReturnBooleans() {
+        val gt = DiceEngine.parse("d6 > 3", emptyList())
+        val trueResult = gt.rollWithRaw(listOf(intArrayOf(4)))
+        assertTrue(trueResult.isBoolean)
+        assertEquals(1L, trueResult.total)
+        assertEquals(0L, gt.rollWithRaw(listOf(intArrayOf(3))).total)
+
+        assertTrue(DiceEngine.parse("d6 >= 3", emptyList())
+            .rollWithRaw(listOf(intArrayOf(3))).total == 1L)
+        assertTrue(DiceEngine.parse("d6 <= 3", emptyList())
+            .rollWithRaw(listOf(intArrayOf(3))).total == 1L)
+        assertTrue(DiceEngine.parse("d6 = 3", emptyList())
+            .rollWithRaw(listOf(intArrayOf(3))).total == 1L)
+        assertTrue(DiceEngine.parse("d6 == 3", emptyList())
+            .rollWithRaw(listOf(intArrayOf(3))).total == 1L)
+        assertTrue(DiceEngine.parse("d6 < 3", emptyList())
+            .rollWithRaw(listOf(intArrayOf(2))).total == 1L)
+        assertTrue(DiceEngine.parse("d6 != 3", emptyList())
+            .rollWithRaw(listOf(intArrayOf(2))).total == 1L)
+    }
+
+    @Test
+    fun negativeExponentIsRejected() {
+        assertThrows(DiceParseException::class.java) {
+            DiceEngine.roll("2^-1", emptyList())
+        }
+    }
 }

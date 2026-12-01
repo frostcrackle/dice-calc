@@ -9,10 +9,15 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.dan.dicecalc.data.ApiKeyStore
+import dev.dan.dicecalc.data.AppPalette
+import dev.dan.dicecalc.data.AppSettingsStore
 import dev.dan.dicecalc.data.CustomDie
 import dev.dan.dicecalc.data.DiceRepository
 import dev.dan.dicecalc.data.HistoryEntry
 import dev.dan.dicecalc.data.RollResult
+import dev.dan.dicecalc.data.StatsEntry
+import dev.dan.dicecalc.data.ThemeMode
+import dev.dan.dicecalc.data.recordStats
 import dev.dan.dicecalc.data.validateCustomDie
 import dev.dan.dicecalc.engine.DiceEngine
 import dev.dan.dicecalc.engine.DiceParseException
@@ -31,8 +36,15 @@ enum class RandomSource {
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = DiceRepository(application)
     private val apiKeyStore = ApiKeyStore(application)
+    private val appSettingsStore = AppSettingsStore(application)
     private val randomOrgClient = RandomOrgClient()
     private val secureRandom = SecureRandom()
+
+    var themeMode by mutableStateOf(appSettingsStore.getThemeMode())
+        private set
+
+    var palette by mutableStateOf(appSettingsStore.getPalette())
+        private set
 
     var expression by mutableStateOf("")
         private set
@@ -41,6 +53,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private set
 
     var history by mutableStateOf(repository.loadHistory())
+        private set
+
+    var stats by mutableStateOf(repository.loadStats())
         private set
 
     var result by mutableStateOf<RollResult?>(null)
@@ -116,6 +131,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         expression = value
     }
 
+    fun updateThemeMode(mode: ThemeMode) {
+        themeMode = mode
+        appSettingsStore.setThemeMode(mode)
+    }
+
+    fun updatePalette(value: AppPalette) {
+        palette = value
+        appSettingsStore.setPalette(value)
+    }
+
     fun roll() {
         if (isRolling) return
         val input = expression.trim()
@@ -160,8 +185,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             val raw = withContext(Dispatchers.IO) {
                                 randomOrgClient.generate(key, parsed.specs)
                             }
+                            val rolledByApi = parsed.rollWithRaw(raw)
                             source = RandomSource.RANDOM_ORG
-                            parsed.rollWithRaw(raw)
+                            rolledByApi
                         } catch (e: Exception) {
                             if (e is RandomOrgException && e.networkProblem) {
                                 networkHelpVisible = true
@@ -180,10 +206,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val entry = HistoryEntry(
                     expression = input,
                     total = rolled.total,
-                    timestamp = System.currentTimeMillis()
+                    timestamp = System.currentTimeMillis(),
+                    isBoolean = rolled.isBoolean
                 )
                 history = (listOf(entry) + history).take(50)
                 repository.saveHistory(history)
+                stats = recordStats(stats, rolled.details)
+                repository.saveStats(stats)
             } catch (e: Exception) {
                 result = null
                 error = e.message ?: "That expression could not be rolled."
@@ -248,5 +277,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearHistory() {
         history = emptyList()
         repository.clearHistory()
+    }
+
+    fun clearStats() {
+        stats = emptyList()
+        repository.clearStats()
     }
 }

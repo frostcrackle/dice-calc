@@ -18,8 +18,21 @@ d{1,1,2,2,3,6}
 - `d{1,1,2}` — a die whose faces are the listed values. Repeating a value makes it more likely.
 - `{Name}` / `2{Name}` / `2d{Name}` — a named custom die created in the Dice tab. `{Name}` rolls
   one, `2{Name}` rolls two; the leading number is just the dice count.
-- `+ - * /` and parentheses.
+- `+ - * /`, `^` or `**` for exponents, and parentheses.
+- `>`, `>=`, `<`, `<=`, `=`, `==`, `!=` — comparisons return true or false.
 - Unary `+` / `-`.
+
+Examples: `d4 ^ 2` returns 1, 4, 9 or 16; `d6 >= 4` returns true or false.
+
+The Roll screen also has quick-insert rows for dice, operators, comparisons and digits.
+
+## Appearance and statistics
+
+Settings has a theme mode (System, Light, Dark) and color palettes: Mint, Ocean, Ember, Grape,
+Slate, or Material You (Android 12+).
+
+The Stats tab records face frequencies for standard dice, custom dice and inline face dice.
+Statistics are stored locally and can be cleared without affecting roll history.
 
 ## Randomness
 

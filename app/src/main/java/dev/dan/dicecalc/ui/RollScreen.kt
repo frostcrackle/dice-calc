@@ -3,12 +3,14 @@ package dev.dan.dicecalc.ui
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -83,6 +85,8 @@ fun RollScreen(viewModel: MainViewModel) {
             )
         )
 
+        ExpressionPad(viewModel)
+
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = {
@@ -150,6 +154,70 @@ fun RollScreen(viewModel: MainViewModel) {
 }
 
 @Composable
+private fun ExpressionPad(viewModel: MainViewModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        TokenRow(listOf("d4", "d6", "d8", "d10", "d12", "d20", "d100", "d%")) {
+            insertToken(viewModel, it)
+        }
+        TokenRow(listOf("+", "-", "*", "/", "^", "(", ")", ">=", "<=", ">", "<", "=", "⌫")) {
+            insertToken(viewModel, it)
+        }
+        TokenRow(listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")) {
+            insertToken(viewModel, it)
+        }
+    }
+}
+
+@Composable
+private fun TokenRow(tokens: List<String>, onClick: (String) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        tokens.forEach { token ->
+            OutlinedButton(
+                onClick = { onClick(token) },
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(token)
+            }
+        }
+    }
+}
+
+private fun insertToken(viewModel: MainViewModel, token: String) {
+    val current = viewModel.expression
+    if (token == "⌫") {
+        viewModel.updateExpression(current.dropLast(1))
+        return
+    }
+
+    val trimmed = current.trimEnd()
+    val isDice = token.startsWith("d") || token == "{"
+    val isNumber = token.length == 1 && token[0].isDigit()
+    val last = trimmed.lastOrNull()
+    val afterOperator = last == null || last in setOf('+', '-', '*', '/', '^', '(', '<', '>', '=', '!', ',')
+    val prefix = when {
+        current.isEmpty() -> ""
+        isDice && !afterOperator -> "+"
+        isDice || isNumber -> if (afterOperator) "" else ""
+        token == "(" && !afterOperator -> " "
+        token == ")" -> ""
+        else -> " "
+    }
+    val suffix = when {
+        token == "(" || token == ")" || isDice || isNumber -> ""
+        else -> " "
+    }
+    val next = current + prefix + token + suffix
+    if (next.length <= 1000) {
+        viewModel.updateExpression(next)
+    }
+}
+
+@Composable
 private fun ResultCard(result: RollResult) {
     Card(
         colors = CardDefaults.cardColors(
@@ -166,7 +234,11 @@ private fun ResultCard(result: RollResult) {
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
             )
             Text(
-                text = result.total.toString(),
+                text = if (result.isBoolean) {
+                    if (result.total != 0L) "true" else "false"
+                } else {
+                    result.total.toString()
+                },
                 style = MaterialTheme.typography.displayLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -238,7 +310,11 @@ private fun HistoryCard(entry: HistoryEntry, onClick: () -> Unit) {
                 )
             }
             Text(
-                text = entry.total.toString(),
+                text = if (entry.isBoolean) {
+                    if (entry.total != 0L) "true" else "false"
+                } else {
+                    entry.total.toString()
+                },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )

@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -43,6 +44,12 @@ fun DiceCalcApp(viewModel: MainViewModel = viewModel()) {
                 NavigationBarItem(
                     selected = tab == 2,
                     onClick = { tab = 2 },
+                    icon = { Icon(Icons.Default.Star, contentDescription = null) },
+                    label = { Text("Stats") }
+                )
+                NavigationBarItem(
+                    selected = tab == 3,
+                    onClick = { tab = 3 },
                     icon = { Icon(Icons.Default.Settings, contentDescription = null) },
                     label = { Text("Settings") }
                 )
@@ -57,6 +64,7 @@ fun DiceCalcApp(viewModel: MainViewModel = viewModel()) {
             when (tab) {
                 0 -> RollScreen(viewModel)
                 1 -> DiceScreen(viewModel)
+                2 -> StatsScreen(viewModel)
                 else -> SettingsScreen(viewModel)
             }
         }

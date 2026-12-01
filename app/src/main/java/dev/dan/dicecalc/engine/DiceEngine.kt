@@ -60,7 +60,12 @@ class ParsedExpression internal constructor(
         val actual = specs.mapIndexed { index, spec -> spec.materialize(raw[index]) }
         val context = EvalContext(actual)
         val total = root.eval(context)
-        return RollResult(expression, total, context.details.toList())
+        return RollResult(
+            expression = expression,
+            total = total,
+            details = context.details.toList(),
+            isBoolean = root.isBoolean
+        )
     }
 }
 
@@ -80,6 +85,7 @@ object DiceEngine {
 
 internal sealed interface Expr {
     fun eval(context: EvalContext): Long
+    val isBoolean: Boolean get() = false
 }
 
 internal class EvalContext(val values: List<IntArray>) {
@@ -94,24 +100,55 @@ private class Negate(private val child: Expr) : Expr {
     override fun eval(context: EvalContext): Long = -child.eval(context)
 }
 
+private enum class Op {
+    ADD, SUB, MUL, DIV, POW,
+    GT, GE, LT, LE, EQ, NE
+}
+
 private class Binary(
-    private val op: Char,
+    private val op: Op,
     private val left: Expr,
     private val right: Expr
 ) : Expr {
+    override val isBoolean: Boolean
+        get() = op == Op.GT || op == Op.GE || op == Op.LT || op == Op.LE || op == Op.EQ || op == Op.NE
+
     override fun eval(context: EvalContext): Long {
         val a = left.eval(context)
         val b = right.eval(context)
         return when (op) {
-            '+' -> exact { Math.addExact(a, b) }
-            '-' -> exact { Math.subtractExact(a, b) }
-            '*' -> exact { Math.multiplyExact(a, b) }
-            '/' -> {
+            Op.ADD -> exact { Math.addExact(a, b) }
+            Op.SUB -> exact { Math.subtractExact(a, b) }
+            Op.MUL -> exact { Math.multiplyExact(a, b) }
+            Op.DIV -> {
                 if (b == 0L) throw DiceParseException("Division by zero.")
                 a / b
             }
-            else -> throw DiceParseException("Unknown operator '$op'.")
+            Op.POW -> pow(a, b)
+            Op.GT -> if (a > b) 1L else 0L
+            Op.GE -> if (a >= b) 1L else 0L
+            Op.LT -> if (a < b) 1L else 0L
+            Op.LE -> if (a <= b) 1L else 0L
+            Op.EQ -> if (a == b) 1L else 0L
+            Op.NE -> if (a != b) 1L else 0L
         }
+    }
+
+    private fun pow(base: Long, exponent: Long): Long {
+        if (exponent < 0L) throw DiceParseException("The exponent must be non-negative.")
+        var result = 1L
+        var current = base
+        var remaining = exponent
+        while (remaining > 0L) {
+            if (remaining and 1L == 1L) {
+                result = exact { Math.multiplyExact(result, current) }
+            }
+            remaining = remaining shr 1
+            if (remaining > 0L) {
+                current = exact { Math.multiplyExact(current, current) }
+            }
+        }
+        return result
     }
 
     private fun exact(block: () -> Long): Long = try {
@@ -123,11 +160,13 @@ private class Binary(
 
 private class DiceNode(
     private val specIndex: Int,
-    private val label: String
+    private val label: String,
+    private val statsId: String?,
+    private val statsName: String
 ) : Expr {
     override fun eval(context: EvalContext): Long {
         val values = context.values[specIndex]
-        context.details.add(RollDetail(label, values.toList()))
+        context.details.add(RollDetail(label, values.toList(), statsId, statsName))
         return values.sumOf { it.toLong() }
     }
 }
@@ -149,18 +188,64 @@ private class Parser(
         return ParsedExpression(source.trim(), specs.toList(), root)
     }
 
-    private fun parseExpression(): Expr {
+    private fun parseExpression(): Expr = parseComparison()
+
+    private fun parseComparison(): Expr {
+        val left = parseAdditive()
+        val op = parseComparisonOperator() ?: return left
+        return Binary(op, left, parseAdditive())
+    }
+
+    private fun parseComparisonOperator(): Op? {
+        skipWhitespace()
+        return when (peek()) {
+            '>' -> {
+                pos++
+                if (peek() == '=') {
+                    pos++
+                    Op.GE
+                } else {
+                    Op.GT
+                }
+            }
+            '<' -> {
+                pos++
+                if (peek() == '=') {
+                    pos++
+                    Op.LE
+                } else {
+                    Op.LT
+                }
+            }
+            '=' -> {
+                pos++
+                if (peek() == '=') pos++
+                Op.EQ
+            }
+            '!' -> {
+                if (peekAt(1) == '=') {
+                    pos += 2
+                    Op.NE
+                } else {
+                    null
+                }
+            }
+            else -> null
+        }
+    }
+
+    private fun parseAdditive(): Expr {
         var left = parseTerm()
         while (true) {
             skipWhitespace()
             when (peek()) {
                 '+' -> {
                     pos++
-                    left = Binary('+', left, parseTerm())
+                    left = Binary(Op.ADD, left, parseTerm())
                 }
                 '-' -> {
                     pos++
-                    left = Binary('-', left, parseTerm())
+                    left = Binary(Op.SUB, left, parseTerm())
                 }
                 else -> return left
             }
@@ -168,35 +253,56 @@ private class Parser(
     }
 
     private fun parseTerm(): Expr {
-        var left = parseFactor()
+        var left = parseUnary()
         while (true) {
             skipWhitespace()
             when (peek()) {
                 '*' -> {
                     pos++
-                    left = Binary('*', left, parseFactor())
+                    left = Binary(Op.MUL, left, parseUnary())
                 }
                 '/' -> {
                     pos++
-                    left = Binary('/', left, parseFactor())
+                    left = Binary(Op.DIV, left, parseUnary())
                 }
                 else -> return left
             }
         }
     }
 
-    private fun parseFactor(): Expr {
+    private fun parseUnary(): Expr {
+        skipWhitespace()
+        return when (peek()) {
+            '+' -> {
+                pos++
+                parseUnary()
+            }
+            '-' -> {
+                pos++
+                Negate(parseUnary())
+            }
+            else -> parsePower()
+        }
+    }
+
+    private fun parsePower(): Expr {
+        val base = parsePrimary()
+        skipWhitespace()
+        if (peek() == '^') {
+            pos++
+            return Binary(Op.POW, base, parseUnary())
+        }
+        if (peek() == '*' && peekAt(1) == '*') {
+            pos += 2
+            return Binary(Op.POW, base, parseUnary())
+        }
+        return base
+    }
+
+    private fun parsePrimary(): Expr {
         skipWhitespace()
         val c = peek() ?: fail("Expected a number or a die.")
         return when {
-            c == '+' -> {
-                pos++
-                parseFactor()
-            }
-            c == '-' -> {
-                pos++
-                Negate(parseFactor())
-            }
             c == '(' -> {
                 pos++
                 val value = parseExpression()
@@ -236,7 +342,13 @@ private class Parser(
                 if (faces == null) {
                     namedDice(count, content)
                 } else {
-                    makeFaces(count, faces, diceLabel(count, content))
+                    makeFaces(
+                        count = count,
+                        faces = faces,
+                        label = diceLabel(count, content),
+                        statsId = inlineStatsId(faces),
+                        statsName = "d{$content}"
+                    )
                 }
             }
             c.isDigit() -> {
@@ -255,7 +367,13 @@ private class Parser(
         return if (faces == null) {
             namedDice(count, content)
         } else {
-            makeFaces(count, faces, diceLabel(count, content))
+            makeFaces(
+                count = count,
+                faces = faces,
+                label = diceLabel(count, content),
+                statsId = inlineStatsId(faces),
+                statsName = "d{$content}"
+            )
         }
     }
 
@@ -264,17 +382,29 @@ private class Parser(
         val die = diceByName[cleanName.lowercase()]
             ?: fail("Unknown die \"$cleanName\".")
         val label = if (count == 1) die.name else "$count× ${die.name}"
-        return makeFaces(count, die.faces, label)
+        return makeFaces(
+            count = count,
+            faces = die.faces,
+            label = label,
+            statsId = "custom:${die.id}",
+            statsName = die.name
+        )
     }
 
     private fun makeStandard(count: Int, sides: Int, label: String): Expr {
         checkRollCount(count)
         val index = specs.size
         specs.add(DiceSpec(count, 1, sides, null, label))
-        return DiceNode(index, label)
+        return DiceNode(index, label, "std:$sides", "d$sides")
     }
 
-    private fun makeFaces(count: Int, faces: List<DieFace>, label: String): Expr {
+    private fun makeFaces(
+        count: Int,
+        faces: List<DieFace>,
+        label: String,
+        statsId: String?,
+        statsName: String
+    ): Expr {
         checkRollCount(count)
         if (faces.isEmpty()) fail("A die needs at least one face.")
         val totalWeight = faces.sumOf { it.weight.toLong() }
@@ -282,7 +412,11 @@ private class Parser(
         if (totalWeight > 1_000_000_000L) fail("The face weights are too large.")
         val index = specs.size
         specs.add(DiceSpec(count, 1, totalWeight.toInt(), faces, label))
-        return DiceNode(index, label)
+        return DiceNode(index, label, statsId, statsName)
+    }
+
+    private fun inlineStatsId(faces: List<DieFace>): String {
+        return "faces:" + faces.joinToString(",") { "${it.value}x${it.weight}" }
     }
 
     private fun checkRollCount(count: Int) {
@@ -346,6 +480,11 @@ private class Parser(
     }
 
     private fun peek(): Char? = if (pos < source.length) source[pos] else null
+
+    private fun peekAt(offset: Int): Char? {
+        val index = pos + offset
+        return if (index < source.length) source[index] else null
+    }
 
     private fun skipWhitespace() {
         while (pos < source.length && source[pos].isWhitespace()) pos++
