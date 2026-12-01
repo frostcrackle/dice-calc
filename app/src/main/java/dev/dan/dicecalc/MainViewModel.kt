@@ -128,6 +128,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateExpression(value: String) {
+        if (value != expression) {
+            result = null
+            error = null
+            fallbackMessage = null
+            lastSource = null
+        }
         expression = value
     }
 

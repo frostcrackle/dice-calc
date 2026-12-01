@@ -24,7 +24,8 @@ d{1,1,2,2,3,6}
 
 Examples: `d4 ^ 2` returns 1, 4, 9 or 16; `d6 >= 4` returns true or false.
 
-The Roll screen also has quick-insert rows for dice, operators, comparisons and digits.
+The Roll screen has a calculator-style keypad: numbers, dice, arithmetic, exponent, parenthesis,
+comparison keys, backspace/clear, and a Roll button.
 
 ## Appearance and statistics
 

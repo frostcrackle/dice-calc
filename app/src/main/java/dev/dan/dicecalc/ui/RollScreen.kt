@@ -1,16 +1,20 @@
 package dev.dan.dicecalc.ui
 
 import android.text.format.DateUtils
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -20,18 +24,20 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -55,59 +61,37 @@ fun RollScreen(viewModel: MainViewModel) {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
             .padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Dice Calc", style = MaterialTheme.typography.headlineLarge)
         Text(
             "Standard dice, custom faces, and weighted probabilities.",
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        OutlinedTextField(
-            value = viewModel.expression,
-            onValueChange = viewModel::updateExpression,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Expression") },
-            placeholder = { Text("d6 + d4 + d100") },
-            supportingText = { Text("d6 · 2d8 · d% · d{1,1,2} · {My Die} / 2{My Die}") },
-            singleLine = true,
-            isError = viewModel.error != null,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Text,
-                imeAction = ImeAction.Done
-            ),
-            keyboardActions = KeyboardActions(
-                onDone = {
-                    viewModel.roll()
-                    focusManager.clearFocus()
-                }
-            )
-        )
+        CalculatorDisplay(viewModel)
+        CompareRow(viewModel)
+        CalculatorKeypad(viewModel)
 
-        ExpressionPad(viewModel)
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = {
-                    viewModel.roll()
-                    focusManager.clearFocus()
-                },
-                modifier = Modifier.weight(1f),
-                enabled = !viewModel.isRolling
-            ) {
-                if (viewModel.isRolling) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                } else {
-                    Text("Roll")
-                }
-            }
-            OutlinedButton(onClick = viewModel::clear) {
-                Text("Clear")
+        Button(
+            onClick = {
+                viewModel.roll()
+                focusManager.clearFocus()
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp),
+            enabled = !viewModel.isRolling
+        ) {
+            if (viewModel.isRolling) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onPrimary
+                )
+            } else {
+                Text("Roll", style = MaterialTheme.typography.titleMedium)
             }
         }
 
@@ -115,22 +99,10 @@ fun RollScreen(viewModel: MainViewModel) {
             RandomnessStatus(viewModel)
         }
 
-        viewModel.error?.let { message ->
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer
-                )
-            ) {
-                Text(
-                    text = message,
-                    modifier = Modifier.padding(16.dp),
-                    color = MaterialTheme.colorScheme.onErrorContainer
-                )
-            }
-        }
-
         viewModel.result?.let { result ->
-            ResultCard(result)
+            if (result.details.isNotEmpty()) {
+                ResultDetailsCard(result)
+            }
         }
 
         if (viewModel.history.isNotEmpty()) {
@@ -154,61 +126,280 @@ fun RollScreen(viewModel: MainViewModel) {
 }
 
 @Composable
-private fun ExpressionPad(viewModel: MainViewModel) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        TokenRow(listOf("d4", "d6", "d8", "d10", "d12", "d20", "d100", "d%")) {
-            insertToken(viewModel, it)
-        }
-        TokenRow(listOf("+", "-", "*", "/", "^", "(", ")", ">=", "<=", ">", "<", "=", "⌫")) {
-            insertToken(viewModel, it)
-        }
-        TokenRow(listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")) {
-            insertToken(viewModel, it)
-        }
-    }
-}
+private fun CalculatorDisplay(viewModel: MainViewModel) {
+    val focusManager = LocalFocusManager.current
+    val result = viewModel.result
 
-@Composable
-private fun TokenRow(tokens: List<String>, onClick: (String) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        )
     ) {
-        tokens.forEach { token ->
-            OutlinedButton(
-                onClick = { onClick(token) },
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-            ) {
-                Text(token)
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                "EXPRESSION",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Box(modifier = Modifier.fillMaxWidth()) {
+                if (viewModel.expression.isEmpty()) {
+                    Text(
+                        text = "d6 + d4 + d100",
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                    )
+                }
+                BasicTextField(
+                    value = viewModel.expression,
+                    onValueChange = viewModel::updateExpression,
+                    modifier = Modifier.fillMaxWidth(),
+                    textStyle = MaterialTheme.typography.headlineSmall.copy(
+                        textAlign = TextAlign.End,
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    singleLine = true,
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Text,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            viewModel.roll()
+                            focusManager.clearFocus()
+                        }
+                    )
+                )
+            }
+
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+            )
+
+            val displayResult = when {
+                viewModel.isRolling -> "…"
+                result == null -> "="
+                result.isBoolean -> "= ${if (result.total != 0L) "true" else "false"}"
+                else -> "= ${result.total}"
+            }
+            Text(
+                text = displayResult,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.End,
+                style = MaterialTheme.typography.displaySmall,
+                fontWeight = if (result == null) FontWeight.Normal else FontWeight.Bold,
+                color = if (result == null) {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                } else {
+                    MaterialTheme.colorScheme.primary
+                }
+            )
+
+            viewModel.error?.let { message ->
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
             }
         }
     }
 }
 
+@Composable
+private fun CompareRow(viewModel: MainViewModel) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(">", ">=", "<", "<=").forEach { token ->
+            KeyButton(
+                label = token,
+                kind = KeyKind.COMPARE,
+                modifier = Modifier.weight(1f),
+                height = 42.dp
+            ) {
+                insertToken(viewModel, token)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalculatorKeypad(viewModel: MainViewModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        KeyRow(
+            listOf(
+                CalcKey("7", KeyKind.NUMBER),
+                CalcKey("8", KeyKind.NUMBER),
+                CalcKey("9", KeyKind.NUMBER),
+                CalcKey("⌫", KeyKind.ACTION)
+            ),
+            viewModel
+        )
+        KeyRow(
+            listOf(
+                CalcKey("4", KeyKind.NUMBER),
+                CalcKey("5", KeyKind.NUMBER),
+                CalcKey("6", KeyKind.NUMBER),
+                CalcKey("÷", KeyKind.OPERATOR, insertText = "/")
+            ),
+            viewModel
+        )
+        KeyRow(
+            listOf(
+                CalcKey("1", KeyKind.NUMBER),
+                CalcKey("2", KeyKind.NUMBER),
+                CalcKey("3", KeyKind.NUMBER),
+                CalcKey("×", KeyKind.OPERATOR, insertText = "*")
+            ),
+            viewModel
+        )
+        KeyRow(
+            listOf(
+                CalcKey("0", KeyKind.NUMBER),
+                CalcKey("(", KeyKind.OPERATOR),
+                CalcKey(")", KeyKind.OPERATOR),
+                CalcKey("−", KeyKind.OPERATOR, insertText = "-")
+            ),
+            viewModel
+        )
+        KeyRow(
+            listOf(
+                CalcKey("d4", KeyKind.DICE),
+                CalcKey("d6", KeyKind.DICE),
+                CalcKey("d8", KeyKind.DICE),
+                CalcKey("d10", KeyKind.DICE)
+            ),
+            viewModel
+        )
+        KeyRow(
+            listOf(
+                CalcKey("d12", KeyKind.DICE),
+                CalcKey("d20", KeyKind.DICE),
+                CalcKey("d100", KeyKind.DICE),
+                CalcKey("d%", KeyKind.DICE)
+            ),
+            viewModel
+        )
+        KeyRow(
+            listOf(
+                CalcKey("+", KeyKind.OPERATOR),
+                CalcKey("^", KeyKind.OPERATOR),
+                CalcKey("=", KeyKind.OPERATOR),
+                CalcKey("C", KeyKind.ACTION)
+            ),
+            viewModel
+        )
+    }
+}
+
+@Composable
+private fun KeyRow(keys: List<CalcKey>, viewModel: MainViewModel) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        keys.forEach { key ->
+            KeyButton(
+                label = key.label,
+                kind = key.kind,
+                modifier = Modifier.weight(1f)
+            ) {
+                if (key.label == "C") {
+                    viewModel.clear()
+                } else {
+                    insertToken(viewModel, key.insertText)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KeyButton(
+    label: String,
+    kind: KeyKind,
+    modifier: Modifier = Modifier,
+    height: Dp = 52.dp,
+    onClick: () -> Unit
+) {
+    val background = when (kind) {
+        KeyKind.NUMBER -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        KeyKind.DICE -> MaterialTheme.colorScheme.secondaryContainer
+        KeyKind.OPERATOR -> MaterialTheme.colorScheme.tertiaryContainer
+        KeyKind.ACTION -> MaterialTheme.colorScheme.errorContainer
+        KeyKind.COMPARE -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+    }
+    val content = when (kind) {
+        KeyKind.NUMBER -> MaterialTheme.colorScheme.onSurfaceVariant
+        KeyKind.DICE -> MaterialTheme.colorScheme.onSecondaryContainer
+        KeyKind.OPERATOR -> MaterialTheme.colorScheme.onTertiaryContainer
+        KeyKind.ACTION -> MaterialTheme.colorScheme.onErrorContainer
+        KeyKind.COMPARE -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Box(
+        modifier = modifier
+            .height(height)
+            .clip(RoundedCornerShape(16.dp))
+            .background(background)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = if (height < 48.dp) {
+                MaterialTheme.typography.titleMedium
+            } else {
+                MaterialTheme.typography.titleLarge
+            },
+            fontWeight = FontWeight.Medium,
+            color = content
+        )
+    }
+}
+
+private enum class KeyKind {
+    NUMBER,
+    DICE,
+    OPERATOR,
+    ACTION,
+    COMPARE
+}
+
+private data class CalcKey(
+    val label: String,
+    val kind: KeyKind,
+    val insertText: String = label
+)
+
 private fun insertToken(viewModel: MainViewModel, token: String) {
     val current = viewModel.expression
+    if (token == "C") {
+        viewModel.clear()
+        return
+    }
     if (token == "⌫") {
         viewModel.updateExpression(current.dropLast(1))
         return
     }
 
     val trimmed = current.trimEnd()
-    val isDice = token.startsWith("d") || token == "{"
-    val isNumber = token.length == 1 && token[0].isDigit()
+    val isDice = token.startsWith("d")
+    val isDigit = token.length == 1 && token[0].isDigit()
     val last = trimmed.lastOrNull()
-    val afterOperator = last == null || last in setOf('+', '-', '*', '/', '^', '(', '<', '>', '=', '!', ',')
+    val afterOperator = last == null ||
+        last in setOf('+', '-', '*', '/', '^', '(', '<', '>', '=', '!', ',')
+
     val prefix = when {
         current.isEmpty() -> ""
         isDice && !afterOperator -> "+"
-        isDice || isNumber -> if (afterOperator) "" else ""
-        token == "(" && !afterOperator -> " "
+        token == "(" -> if (afterOperator) "" else "*("
         token == ")" -> ""
-        else -> " "
+        isDigit -> ""
+        else -> if (current.endsWith(" ")) "" else " "
     }
     val suffix = when {
-        token == "(" || token == ")" || isDice || isNumber -> ""
+        token == "(" || token == ")" || isDigit || isDice -> ""
         else -> " "
     }
     val next = current + prefix + token + suffix
@@ -218,45 +409,19 @@ private fun insertToken(viewModel: MainViewModel, token: String) {
 }
 
 @Composable
-private fun ResultCard(result: RollResult) {
+private fun ResultDetailsCard(result: RollResult) {
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
         )
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = "Total",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-            )
-            Text(
-                text = if (result.isBoolean) {
-                    if (result.total != 0L) "true" else "false"
-                } else {
-                    result.total.toString()
-                },
-                style = MaterialTheme.typography.displayLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-            Text(
-                text = result.expression,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-            )
-
-            if (result.details.isNotEmpty()) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f)
-                )
-                result.details.forEach { detail ->
-                    DetailRow(detail)
-                }
+            Text("Dice results", style = MaterialTheme.typography.titleMedium)
+            result.details.forEach { detail ->
+                DetailRow(detail)
             }
         }
     }
@@ -269,56 +434,19 @@ private fun DetailRow(detail: RollDetail) {
             Text(
                 text = detail.label,
                 style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.weight(1f),
-                color = MaterialTheme.colorScheme.onPrimaryContainer
+                modifier = Modifier.weight(1f)
             )
             Text(
                 text = detail.subtotal.toString(),
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
+                fontWeight = FontWeight.Bold
             )
         }
         Text(
             text = formatValues(detail.values),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-    }
-}
-
-@Composable
-private fun HistoryCard(entry: HistoryEntry, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(entry.expression, style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    text = relativeTime(entry.timestamp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Text(
-                text = if (entry.isBoolean) {
-                    if (entry.total != 0L) "true" else "false"
-                } else {
-                    entry.total.toString()
-                },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-        }
     }
 }
 
@@ -361,6 +489,41 @@ private fun RandomnessStatus(viewModel: MainViewModel) {
     if (viewModel.needsNetworkSettings) {
         TextButton(onClick = { openAppInfo(context) }) {
             Text("Open app info → Permissions")
+        }
+    }
+}
+
+@Composable
+private fun HistoryCard(entry: HistoryEntry, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(entry.expression, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    text = relativeTime(entry.timestamp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                text = if (entry.isBoolean) {
+                    if (entry.total != 0L) "true" else "false"
+                } else {
+                    entry.total.toString()
+                },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }
