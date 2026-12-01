@@ -327,6 +327,22 @@ fun SettingsScreen(viewModel: MainViewModel) {
                 )
             }
         }
+
+        Text("About", style = MaterialTheme.typography.titleMedium)
+
+        Card {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("Dice Calc", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "Roll standard or customized dice. Works offline.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 
     if (showInfo) {

@@ -63,16 +63,7 @@ fun RollScreen(viewModel: MainViewModel) {
             .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Dice Calc", style = MaterialTheme.typography.headlineLarge)
-        Text(
-            "Standard dice, custom faces, and weighted probabilities.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
         CalculatorDisplay(viewModel)
-        CompareRow(viewModel)
-        CalculatorKeypad(viewModel)
 
         Button(
             onClick = {
@@ -94,6 +85,9 @@ fun RollScreen(viewModel: MainViewModel) {
                 Text("Roll", style = MaterialTheme.typography.titleMedium)
             }
         }
+
+        CompareRow(viewModel)
+        CalculatorKeypad(viewModel)
 
         if (viewModel.isRolling || viewModel.result != null) {
             RandomnessStatus(viewModel)
