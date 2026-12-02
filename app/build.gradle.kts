@@ -5,14 +5,14 @@ plugins {
 }
 
 val releaseVersionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
-val releaseVersionName = (System.getenv("VERSION_NAME") ?: "0.3.4").removePrefix("v")
+val releaseVersionName = (System.getenv("VERSION_NAME") ?: "0.4.0").removePrefix("v")
 
 android {
-    namespace = "dev.dan.dicecalc"
+    namespace = "io.github.frostcrackle.dicecalc"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "dev.dan.dicecalc"
+        applicationId = "io.github.frostcrackle.dicecalc"
         minSdk = 26
         targetSdk = 35
         versionCode = releaseVersionCode
