@@ -58,6 +58,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var stats by mutableStateOf(repository.loadStats())
         private set
 
+    var batchResults by mutableStateOf<List<RollResult>?>(null)
+        private set
+
+    var batchExpression by mutableStateOf<String?>(null)
+        private set
+
+    var isBatchRolling by mutableStateOf(false)
+        private set
+
     var result by mutableStateOf<RollResult?>(null)
         private set
 
@@ -133,6 +142,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             error = null
             fallbackMessage = null
             lastSource = null
+            batchResults = null
+            batchExpression = null
         }
         expression = value
     }
@@ -148,7 +159,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun roll() {
-        if (isRolling) return
+        if (isRolling || isBatchRolling) return
         val input = expression.trim()
         if (input.isEmpty()) {
             result = null
@@ -171,6 +182,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         result = null
         error = null
         fallbackMessage = null
+        batchResults = null
+        batchExpression = null
         isRolling = true
         refreshNetworkPermission()
         val key = apiKey.trim()
@@ -228,6 +241,111 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun rollTimes(times: Int) {
+        if (isRolling || isBatchRolling) return
+        val runTimes = times.coerceIn(1, 100)
+        val input = expression.trim()
+        if (input.isEmpty()) {
+            result = null
+            error = "Enter a dice expression."
+            return
+        }
+
+        val parsed = try {
+            DiceEngine.parse(input, customDice)
+        } catch (e: DiceParseException) {
+            result = null
+            error = e.message ?: "That expression could not be rolled."
+            return
+        } catch (e: Exception) {
+            result = null
+            error = e.message ?: "That expression could not be rolled."
+            return
+        }
+
+        val dicePerRoll = parsed.specs.sumOf { it.count.toLong() }
+        if (dicePerRoll * runTimes > 100_000L) {
+            error = "That batch is too large. Reduce the number of rolls."
+            return
+        }
+
+        result = null
+        error = null
+        fallbackMessage = null
+        batchResults = null
+        batchExpression = input
+        isBatchRolling = true
+        refreshNetworkPermission()
+        val key = apiKey.trim()
+        val useApi = key.isNotEmpty() && useRandomOrg && parsed.specs.isNotEmpty()
+
+        viewModelScope.launch {
+            networkHelpVisible = false
+            var source = RandomSource.LOCAL
+            var fallback: String? = null
+            try {
+                val results: List<RollResult> = if (useApi) {
+                    if (!networkPermissionGranted) {
+                        networkHelpVisible = true
+                        fallback = "Network access is disabled for Dice Calc. " +
+                            "Enable it in App info → Permissions → Network."
+                        List(runTimes) { parsed.rollLocal(secureRandom) }
+                    } else {
+                        try {
+                            val repeatedSpecs = buildList {
+                                repeat(runTimes) { addAll(parsed.specs) }
+                            }
+                            val raw = withContext(Dispatchers.IO) {
+                                randomOrgClient.generate(key, repeatedSpecs)
+                            }
+                            val apiResults = (0 until runTimes).map { index ->
+                                val from = index * parsed.specs.size
+                                parsed.rollWithRaw(
+                                    raw.subList(from, from + parsed.specs.size)
+                                )
+                            }
+                            source = RandomSource.RANDOM_ORG
+                            apiResults
+                        } catch (e: Exception) {
+                            if (e is RandomOrgException && e.networkProblem) {
+                                networkHelpVisible = true
+                            }
+                            fallback = e.message ?: "Random.org is unavailable."
+                            List(runTimes) { parsed.rollLocal(secureRandom) }
+                        }
+                    }
+                } else {
+                    List(runTimes) { parsed.rollLocal(secureRandom) }
+                }
+
+                batchResults = results
+                batchExpression = input
+                lastSource = source
+                fallbackMessage = fallback
+                val now = System.currentTimeMillis()
+                val entries = results.map { rolled ->
+                    HistoryEntry(
+                        expression = input,
+                        total = rolled.total,
+                        timestamp = now,
+                        isBoolean = rolled.isBoolean
+                    )
+                }
+                history = (entries + history).take(50)
+                repository.saveHistory(history)
+                stats = results.fold(stats) { current, rolled ->
+                    recordStats(current, rolled.details)
+                }
+                repository.saveStats(stats)
+            } catch (e: Exception) {
+                batchResults = null
+                error = e.message ?: "That batch could not be rolled."
+            } finally {
+                isBatchRolling = false
+            }
+        }
+    }
+
     fun clear() {
         expression = ""
         result = null
@@ -235,6 +353,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         lastSource = null
         fallbackMessage = null
         networkHelpVisible = false
+        batchResults = null
+        batchExpression = null
+    }
+
+    fun clearBatchResults() {
+        batchResults = null
+        batchExpression = null
     }
 
     fun saveApiKey(value: String) {

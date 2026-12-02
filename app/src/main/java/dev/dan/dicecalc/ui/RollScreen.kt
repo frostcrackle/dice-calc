@@ -3,6 +3,7 @@ package dev.dan.dicecalc.ui
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,27 +11,39 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -46,10 +59,15 @@ import dev.dan.dicecalc.RandomSource
 import dev.dan.dicecalc.data.HistoryEntry
 import dev.dan.dicecalc.data.RollDetail
 import dev.dan.dicecalc.data.RollResult
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 @Composable
 fun RollScreen(viewModel: MainViewModel) {
     val focusManager = LocalFocusManager.current
+    var showBatchDialog by remember { mutableStateOf(false) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshNetworkPermission()
@@ -73,7 +91,7 @@ fun RollScreen(viewModel: MainViewModel) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp),
-            enabled = !viewModel.isRolling
+            enabled = !viewModel.isRolling && !viewModel.isBatchRolling
         ) {
             if (viewModel.isRolling) {
                 CircularProgressIndicator(
@@ -86,10 +104,35 @@ fun RollScreen(viewModel: MainViewModel) {
             }
         }
 
+        OutlinedButton(
+            onClick = { showBatchDialog = true },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !viewModel.isRolling && !viewModel.isBatchRolling
+        ) {
+            Text("Roll N times")
+        }
+
+        if (viewModel.isBatchRolling) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp
+                )
+                Text(
+                    text = "Rolling ${viewModel.batchExpression.orEmpty()}…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+        }
+
         CompareRow(viewModel)
         CalculatorKeypad(viewModel)
 
-        if (viewModel.isRolling || viewModel.result != null) {
+        if (viewModel.isRolling || viewModel.isBatchRolling ||
+            viewModel.result != null || viewModel.batchResults != null
+        ) {
             RandomnessStatus(viewModel)
         }
 
@@ -117,6 +160,129 @@ fun RollScreen(viewModel: MainViewModel) {
             }
         }
     }
+
+    if (showBatchDialog) {
+        BatchRollDialog(
+            onDismiss = { showBatchDialog = false },
+            onRoll = { count ->
+                showBatchDialog = false
+                viewModel.rollTimes(count)
+            }
+        )
+    }
+
+    viewModel.batchResults?.let { results ->
+        BatchResultsDialog(
+            expression = viewModel.batchExpression.orEmpty(),
+            results = results,
+            onDismiss = viewModel::clearBatchResults
+        )
+    }
+}
+
+@Composable
+private fun BatchRollDialog(
+    onDismiss: () -> Unit,
+    onRoll: (Int) -> Unit
+) {
+    var countText by remember { mutableStateOf("10") }
+    val count = countText.toIntOrNull()
+    val valid = count != null && count in 1..100
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Roll N times") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "How many times? (1–100)",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                OutlinedTextField(
+                    value = countText,
+                    onValueChange = { countText = it.filter(Char::isDigit).take(3) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Number of rolls") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+                Text(
+                    "WARNING: this can eat through your API requests and Random.org quota!!!",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "When Random.org is enabled, the whole batch is sent as one request.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { count?.let(onRoll) },
+                enabled = valid
+            ) {
+                Text("Roll")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
+private fun BatchResultsDialog(
+    expression: String,
+    results: List<RollResult>,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rolled ${results.size} times") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    expression,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 320.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    itemsIndexed(results) { index, result ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "#${index + 1}",
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                if (result.isBoolean) {
+                                    if (result.total != 0L) "true" else "false"
+                                } else {
+                                    result.total.toString()
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
 }
 
 @Composable
@@ -293,15 +459,31 @@ private fun CalculatorKeypad(viewModel: MainViewModel) {
 private fun KeyRow(keys: List<CalcKey>, viewModel: MainViewModel) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         keys.forEach { key ->
-            KeyButton(
-                label = key.label,
-                kind = key.kind,
-                modifier = Modifier.weight(1f)
-            ) {
-                if (key.label == "C") {
-                    viewModel.clear()
-                } else {
-                    insertToken(viewModel, key.insertText)
+            if (key.label == "⌫") {
+                RepeatKeyButton(
+                    label = key.label,
+                    kind = key.kind,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    val current = viewModel.expression
+                    if (current.isEmpty()) {
+                        false
+                    } else {
+                        viewModel.updateExpression(current.dropLast(1))
+                        true
+                    }
+                }
+            } else {
+                KeyButton(
+                    label = key.label,
+                    kind = key.kind,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    if (key.label == "C") {
+                        viewModel.clear()
+                    } else {
+                        insertToken(viewModel, key.insertText)
+                    }
                 }
             }
         }
@@ -316,20 +498,8 @@ private fun KeyButton(
     height: Dp = 52.dp,
     onClick: () -> Unit
 ) {
-    val background = when (kind) {
-        KeyKind.NUMBER -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-        KeyKind.DICE -> MaterialTheme.colorScheme.secondaryContainer
-        KeyKind.OPERATOR -> MaterialTheme.colorScheme.tertiaryContainer
-        KeyKind.ACTION -> MaterialTheme.colorScheme.errorContainer
-        KeyKind.COMPARE -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-    }
-    val content = when (kind) {
-        KeyKind.NUMBER -> MaterialTheme.colorScheme.onSurfaceVariant
-        KeyKind.DICE -> MaterialTheme.colorScheme.onSecondaryContainer
-        KeyKind.OPERATOR -> MaterialTheme.colorScheme.onTertiaryContainer
-        KeyKind.ACTION -> MaterialTheme.colorScheme.onErrorContainer
-        KeyKind.COMPARE -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val background = keyBackground(kind)
+    val content = keyContentColor(kind)
 
     Box(
         modifier = modifier
@@ -350,6 +520,75 @@ private fun KeyButton(
             color = content
         )
     }
+}
+
+@Composable
+private fun RepeatKeyButton(
+    label: String,
+    kind: KeyKind,
+    modifier: Modifier = Modifier,
+    onDelete: () -> Boolean
+) {
+    val scope = rememberCoroutineScope()
+    var repeatJob by remember { mutableStateOf<Job?>(null) }
+    val background = keyBackground(kind)
+    val content = keyContentColor(kind)
+
+    Box(
+        modifier = modifier
+            .height(52.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(background)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        if (onDelete()) {
+                            repeatJob?.cancel()
+                            repeatJob = scope.launch {
+                                delay(1000)
+                                repeat(9) {
+                                    delay(333)
+                                    if (!onDelete()) return@launch
+                                }
+                                while (isActive) {
+                                    delay(100)
+                                    if (!onDelete()) return@launch
+                                }
+                            }
+                        }
+                        tryAwaitRelease()
+                        repeatJob?.cancel()
+                        repeatJob = null
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Medium,
+            color = content
+        )
+    }
+}
+
+@Composable
+private fun keyBackground(kind: KeyKind) = when (kind) {
+    KeyKind.NUMBER -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    KeyKind.DICE -> MaterialTheme.colorScheme.secondaryContainer
+    KeyKind.OPERATOR -> MaterialTheme.colorScheme.tertiaryContainer
+    KeyKind.ACTION -> MaterialTheme.colorScheme.errorContainer
+    KeyKind.COMPARE -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+}
+
+@Composable
+private fun keyContentColor(kind: KeyKind) = when (kind) {
+    KeyKind.NUMBER -> MaterialTheme.colorScheme.onSurfaceVariant
+    KeyKind.DICE -> MaterialTheme.colorScheme.onSecondaryContainer
+    KeyKind.OPERATOR -> MaterialTheme.colorScheme.onTertiaryContainer
+    KeyKind.ACTION -> MaterialTheme.colorScheme.onErrorContainer
+    KeyKind.COMPARE -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 private enum class KeyKind {
@@ -448,7 +687,8 @@ private fun DetailRow(detail: RollDetail) {
 private fun RandomnessStatus(viewModel: MainViewModel) {
     val context = LocalContext.current
     val sourceText = when {
-        viewModel.isRolling && viewModel.hasApiKey && viewModel.useRandomOrg -> {
+        (viewModel.isRolling || viewModel.isBatchRolling) &&
+            viewModel.hasApiKey && viewModel.useRandomOrg -> {
             "Contacting Random.org…"
         }
         viewModel.lastSource == RandomSource.RANDOM_ORG -> "Randomness: Random.org"
