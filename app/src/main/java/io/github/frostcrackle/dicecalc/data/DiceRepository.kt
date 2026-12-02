@@ -33,7 +33,8 @@ class DiceRepository(context: Context) {
                             CustomDie(
                                 id = item.optString("id").ifBlank { UUID.randomUUID().toString() },
                                 name = name,
-                                faces = faces
+                                faces = faces,
+                                pinned = item.optBoolean("pinned", false)
                             )
                         )
                     }
@@ -57,6 +58,7 @@ class DiceRepository(context: Context) {
                 JSONObject()
                     .put("id", die.id)
                     .put("name", die.name)
+                    .put("pinned", die.pinned)
                     .put("faces", faces)
             )
         }

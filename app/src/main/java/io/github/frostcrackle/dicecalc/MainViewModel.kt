@@ -46,6 +46,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var palette by mutableStateOf(appSettingsStore.getPalette())
         private set
 
+    var oledBlack by mutableStateOf(appSettingsStore.isOledBlack())
+        private set
+
     var expression by mutableStateOf("")
         private set
 
@@ -93,6 +96,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val hasApiKey: Boolean
         get() = apiKey.isNotBlank()
+
+    val pinnedDice: List<CustomDie>
+        get() {
+            val pinned = customDice.filter { it.pinned }
+            val rest = customDice.filterNot { it.pinned }
+            return (pinned + rest).take(4)
+        }
+
+    fun togglePinnedDie(id: String) {
+        val target = customDice.firstOrNull { it.id == id } ?: return
+        if (!target.pinned && customDice.count { it.pinned } >= 4) return
+        val updated = customDice.map { die ->
+            if (die.id == id) die.copy(pinned = !die.pinned) else die
+        }
+        customDice = updated
+        repository.saveDice(updated)
+    }
 
     var networkPermissionGranted by mutableStateOf(hasInternetPermission())
         private set
@@ -156,6 +176,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updatePalette(value: AppPalette) {
         palette = value
         appSettingsStore.setPalette(value)
+    }
+
+    fun updateOledBlack(enabled: Boolean) {
+        oledBlack = enabled
+        appSettingsStore.setOledBlack(enabled)
     }
 
     fun roll() {

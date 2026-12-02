@@ -195,6 +195,7 @@ private fun Accent.darkScheme() = darkColorScheme(
 fun DiceCalcTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     palette: AppPalette = AppPalette.MINT,
+    oledBlack: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -220,8 +221,27 @@ fun DiceCalcTheme(
         AppPalette.SLATE -> if (dark) SlateDark.darkScheme() else Slate.lightScheme()
     }
 
+    val scheme = if (dark && oledBlack) {
+        colorScheme.copy(
+            background = Color.Black,
+            surface = Color.Black,
+            onBackground = Color(0xFFE6E6E6),
+            onSurface = Color(0xFFE6E6E6),
+            surfaceVariant = Color(0xFF151515),
+            onSurfaceVariant = Color(0xFFC8C8C8),
+            surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = Color(0xFF080808),
+            surfaceContainer = Color(0xFF0D0D0D),
+            surfaceContainerHigh = Color(0xFF141414),
+            surfaceContainerHighest = Color(0xFF1A1A1A),
+            outline = Color(0xFF3A3A3A)
+        )
+    } else {
+        colorScheme
+    }
+
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = scheme,
         typography = Typography(),
         content = content
     )

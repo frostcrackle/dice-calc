@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -38,6 +39,7 @@ import io.github.frostcrackle.dicecalc.data.newCustomDie
 fun DiceScreen(viewModel: MainViewModel) {
     var editing by remember { mutableStateOf<CustomDie?>(null) }
     var deleteTarget by remember { mutableStateOf<CustomDie?>(null) }
+    val pinnedCount = viewModel.customDice.count { it.pinned }
 
     val currentEditing = editing
     if (currentEditing != null) {
@@ -69,6 +71,13 @@ fun DiceScreen(viewModel: MainViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            item {
+                Text(
+                    "Star up to 4 dice to show them on the Roll keypad.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             if (viewModel.customDice.isEmpty()) {
                 item {
@@ -95,6 +104,8 @@ fun DiceScreen(viewModel: MainViewModel) {
             items(viewModel.customDice, key = { it.id }) { die ->
                 DiceCard(
                     die = die,
+                    canPin = die.pinned || pinnedCount < 4,
+                    onTogglePin = { viewModel.togglePinnedDie(die.id) },
                     onEdit = { editing = die },
                     onDelete = { deleteTarget = die }
                 )
@@ -138,6 +149,8 @@ fun DiceScreen(viewModel: MainViewModel) {
 @Composable
 private fun DiceCard(
     die: CustomDie,
+    canPin: Boolean,
+    onTogglePin: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -159,6 +172,19 @@ private fun DiceCard(
                     text = "${die.faces.size} faces · total weight ${die.faces.sumOf { it.weight }}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = onTogglePin, enabled = canPin) {
+                Icon(
+                    Icons.Default.Star,
+                    contentDescription = if (die.pinned) "Unpin ${die.name}" else "Pin ${die.name}",
+                    tint = if (die.pinned) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                            alpha = if (canPin) 0.55f else 0.2f
+                        )
+                    }
                 )
             }
             IconButton(onClick = onDelete) {

@@ -32,7 +32,8 @@ class MainActivity : ComponentActivity() {
             }
             DiceCalcTheme(
                 themeMode = viewModel.themeMode,
-                palette = viewModel.palette
+                palette = viewModel.palette,
+                oledBlack = viewModel.oledBlack
             ) {
                 DiceCalcApp(viewModel)
             }

@@ -152,6 +152,24 @@ fun SettingsScreen(viewModel: MainViewModel) {
                         }
                     }
                 }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "OLED black background",
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Text(
+                            "Pure black in dark mode; accent colors stay the same.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = viewModel.oledBlack,
+                        onCheckedChange = viewModel::updateOledBlack
+                    )
+                }
             }
         }
 

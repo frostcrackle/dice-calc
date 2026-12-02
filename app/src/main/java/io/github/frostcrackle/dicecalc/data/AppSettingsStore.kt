@@ -40,8 +40,15 @@ class AppSettingsStore(context: Context) {
         prefs.edit().putString(KEY_PALETTE, palette.name).apply()
     }
 
+    fun isOledBlack(): Boolean = prefs.getBoolean(KEY_OLED_BLACK, false)
+
+    fun setOledBlack(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_OLED_BLACK, enabled).apply()
+    }
+
     private companion object {
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_PALETTE = "palette"
+        const val KEY_OLED_BLACK = "oled_black"
     }
 }

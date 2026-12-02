@@ -10,7 +10,8 @@ data class DieFace(
 data class CustomDie(
     val id: String,
     val name: String,
-    val faces: List<DieFace>
+    val faces: List<DieFace>,
+    val pinned: Boolean = false
 )
 
 data class RollDetail(

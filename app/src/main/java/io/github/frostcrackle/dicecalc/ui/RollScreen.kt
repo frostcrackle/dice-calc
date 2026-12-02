@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -127,7 +128,12 @@ fun RollScreen(viewModel: MainViewModel) {
             }
         }
 
+        if (viewModel.pinnedDice.isNotEmpty()) {
+            CustomDiceRow(viewModel)
+        }
+
         CompareRow(viewModel)
+
         CalculatorKeypad(viewModel)
 
         if (viewModel.isRolling || viewModel.isBatchRolling ||
@@ -296,7 +302,7 @@ private fun CalculatorDisplay(viewModel: MainViewModel) {
         )
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
@@ -318,12 +324,12 @@ private fun CalculatorDisplay(viewModel: MainViewModel) {
                     onValueChange = viewModel::updateExpression,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 44.dp, max = 132.dp),
+                        .heightIn(min = 44.dp, max = 108.dp),
                     textStyle = MaterialTheme.typography.headlineSmall.copy(
                         color = MaterialTheme.colorScheme.onSurface
                     ),
                     minLines = 1,
-                    maxLines = 4,
+                    maxLines = 3,
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Text,
@@ -369,6 +375,72 @@ private fun CalculatorDisplay(viewModel: MainViewModel) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun CustomDiceRow(viewModel: MainViewModel) {
+    val pinned = viewModel.pinnedDice
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        repeat(4) { index ->
+            val die = pinned.getOrNull(index)
+            if (die != null) {
+                CustomDieKey(
+                    name = die.name,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    insertToken(viewModel, "{${die.name}}")
+                }
+            } else {
+                EmptyCustomDieKey(modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomDieKey(
+    name: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .height(42.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = name,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSecondaryContainer
+        )
+    }
+}
+
+@Composable
+private fun EmptyCustomDieKey(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .height(42.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "—",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+        )
     }
 }
 
@@ -547,7 +619,7 @@ private fun RepeatKeyButton(
                         if (onDelete()) {
                             repeatJob?.cancel()
                             repeatJob = scope.launch {
-                                delay(1000)
+                                delay(750)
                                 repeat(9) {
                                     delay(333)
                                     if (!onDelete()) return@launch
@@ -619,14 +691,16 @@ private fun insertToken(viewModel: MainViewModel, token: String) {
     }
 
     val trimmed = current.trimEnd()
-    val isDice = token.startsWith("d")
+    val isDice = token.startsWith("d") || token.startsWith("{")
     val isDigit = token.length == 1 && token[0].isDigit()
     val last = trimmed.lastOrNull()
     val afterOperator = last == null ||
         last in setOf('+', '-', '*', '/', '^', '(', '<', '>', '=', '!', ',')
+    val usesTrailingCount = isDice && endsWithStandaloneNumber(current)
 
     val prefix = when {
         current.isEmpty() -> ""
+        usesTrailingCount -> ""
         isDice && !afterOperator -> "+"
         token == "(" -> if (afterOperator) "" else "*("
         token == ")" -> ""
@@ -641,6 +715,16 @@ private fun insertToken(viewModel: MainViewModel, token: String) {
     if (next.length <= 1000) {
         viewModel.updateExpression(next)
     }
+}
+
+private fun endsWithStandaloneNumber(text: String): Boolean {
+    val trimmed = text.trimEnd()
+    var index = trimmed.length - 1
+    if (index < 0 || !trimmed[index].isDigit()) return false
+    while (index >= 0 && trimmed[index].isDigit()) index--
+    if (index < 0) return true
+    val preceding = trimmed[index]
+    return preceding != 'd' && preceding != 'D' && !preceding.isLetter()
 }
 
 @Composable
