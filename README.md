@@ -25,9 +25,10 @@ d{1,1,2,2,3,6}
 Examples: `d4 ^ 2` returns 1, 4, 9 or 16; `d6 >= 4` returns true or false.
 
 The Roll screen has a calculator-style keypad: numbers, dice, arithmetic, exponent, parenthesis,
-comparison keys, backspace/clear, and a Roll button. Holding backspace deletes once immediately,
-then repeats at 3 characters/second after 1 second, speeding up to 10 characters/second after
-another 3 seconds.
+comparison keys, backspace/clear, and a Roll button. The expression display wraps up to four
+lines, so long expressions remain editable and selectable. Holding backspace deletes once
+immediately, then repeats at 3 characters/second after 1 second, speeding up to 10
+characters/second after another 3 seconds.
 
 **Roll N times** repeats the current expression up to 100 times and shows the totals. With
 Random.org enabled the batch is sent as one API request, but it still consumes Random.org bits

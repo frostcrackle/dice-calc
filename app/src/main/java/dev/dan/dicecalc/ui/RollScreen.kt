@@ -90,7 +90,7 @@ fun RollScreen(viewModel: MainViewModel) {
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
+                .height(46.dp),
             enabled = !viewModel.isRolling && !viewModel.isBatchRolling
         ) {
             if (viewModel.isRolling) {
@@ -308,7 +308,7 @@ private fun CalculatorDisplay(viewModel: MainViewModel) {
                 if (viewModel.expression.isEmpty()) {
                     Text(
                         text = "d6 + d4 + d100",
-                        modifier = Modifier.align(Alignment.CenterEnd),
+                        modifier = Modifier.align(Alignment.TopStart),
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                     )
@@ -316,12 +316,14 @@ private fun CalculatorDisplay(viewModel: MainViewModel) {
                 BasicTextField(
                     value = viewModel.expression,
                     onValueChange = viewModel::updateExpression,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 44.dp, max = 132.dp),
                     textStyle = MaterialTheme.typography.headlineSmall.copy(
-                        textAlign = TextAlign.End,
                         color = MaterialTheme.colorScheme.onSurface
                     ),
-                    singleLine = true,
+                    minLines = 1,
+                    maxLines = 4,
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Text,
@@ -372,13 +374,13 @@ private fun CalculatorDisplay(viewModel: MainViewModel) {
 
 @Composable
 private fun CompareRow(viewModel: MainViewModel) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(">", ">=", "<", "<=").forEach { token ->
             KeyButton(
                 label = token,
                 kind = KeyKind.COMPARE,
                 modifier = Modifier.weight(1f),
-                height = 42.dp
+                height = 34.dp
             ) {
                 insertToken(viewModel, token)
             }
@@ -388,7 +390,7 @@ private fun CompareRow(viewModel: MainViewModel) {
 
 @Composable
 private fun CalculatorKeypad(viewModel: MainViewModel) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         KeyRow(
             listOf(
                 CalcKey("7", KeyKind.NUMBER),
@@ -457,7 +459,7 @@ private fun CalculatorKeypad(viewModel: MainViewModel) {
 
 @Composable
 private fun KeyRow(keys: List<CalcKey>, viewModel: MainViewModel) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         keys.forEach { key ->
             if (key.label == "⌫") {
                 RepeatKeyButton(
@@ -495,7 +497,7 @@ private fun KeyButton(
     label: String,
     kind: KeyKind,
     modifier: Modifier = Modifier,
-    height: Dp = 52.dp,
+    height: Dp = 42.dp,
     onClick: () -> Unit
 ) {
     val background = keyBackground(kind)
@@ -511,10 +513,10 @@ private fun KeyButton(
     ) {
         Text(
             text = label,
-            style = if (height < 48.dp) {
-                MaterialTheme.typography.titleMedium
-            } else {
-                MaterialTheme.typography.titleLarge
+            style = when {
+                height < 40.dp -> MaterialTheme.typography.titleSmall
+                height < 48.dp -> MaterialTheme.typography.titleMedium
+                else -> MaterialTheme.typography.titleLarge
             },
             fontWeight = FontWeight.Medium,
             color = content
@@ -536,7 +538,7 @@ private fun RepeatKeyButton(
 
     Box(
         modifier = modifier
-            .height(52.dp)
+            .height(42.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(background)
             .pointerInput(Unit) {
@@ -566,7 +568,7 @@ private fun RepeatKeyButton(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Medium,
             color = content
         )
