@@ -271,9 +271,9 @@ private fun BatchResultsDialog(
                             )
                             Text(
                                 if (result.isBoolean) {
-                                    if (result.total != 0L) "true" else "false"
+                                    if (result.total != 0.0) "true" else "false"
                                 } else {
-                                    result.total.toString()
+                                    formatNumber(result.total)
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
@@ -321,7 +321,18 @@ private fun CalculatorDisplay(viewModel: MainViewModel) {
                 }
                 BasicTextField(
                     value = viewModel.expression,
-                    onValueChange = viewModel::updateExpression,
+                    onValueChange = { newValue ->
+                        val old = viewModel.expression
+                        if (newValue.length == old.length + 1 &&
+                            newValue.startsWith(old) &&
+                            newValue.last().isDigit() &&
+                            endsWithDieToken(old)
+                        ) {
+                            viewModel.updateExpression("$old + ${newValue.last()}")
+                        } else {
+                            viewModel.updateExpression(newValue)
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 44.dp, max = 108.dp),
@@ -351,8 +362,8 @@ private fun CalculatorDisplay(viewModel: MainViewModel) {
             val displayResult = when {
                 viewModel.isRolling -> "…"
                 result == null -> "="
-                result.isBoolean -> "= ${if (result.total != 0L) "true" else "false"}"
-                else -> "= ${result.total}"
+                result.isBoolean -> "= ${if (result.total != 0.0) "true" else "false"}"
+                else -> "= ${formatNumber(result.total)}"
             }
             Text(
                 text = displayResult,
@@ -697,6 +708,7 @@ private fun insertToken(viewModel: MainViewModel, token: String) {
     val afterOperator = last == null ||
         last in setOf('+', '-', '*', '/', '^', '(', '<', '>', '=', '!', ',')
     val usesTrailingCount = isDice && endsWithStandaloneNumber(current)
+    val digitAfterDie = isDigit && !afterOperator && endsWithDieToken(current)
 
     val prefix = when {
         current.isEmpty() -> ""
@@ -704,6 +716,7 @@ private fun insertToken(viewModel: MainViewModel, token: String) {
         isDice && !afterOperator -> "+"
         token == "(" -> if (afterOperator) "" else "*("
         token == ")" -> ""
+        digitAfterDie -> " + "
         isDigit -> ""
         else -> if (current.endsWith(" ")) "" else " "
     }
@@ -725,6 +738,19 @@ private fun endsWithStandaloneNumber(text: String): Boolean {
     if (index < 0) return true
     val preceding = trimmed[index]
     return preceding != 'd' && preceding != 'D' && !preceding.isLetter()
+}
+
+private fun endsWithDieToken(text: String): Boolean {
+    val trimmed = text.trimEnd()
+    if (trimmed.endsWith("}")) return true
+    if (trimmed.endsWith("%")) {
+        return trimmed.length >= 2 &&
+            (trimmed[trimmed.length - 2] == 'd' || trimmed[trimmed.length - 2] == 'D')
+    }
+    var index = trimmed.length - 1
+    if (index < 0 || !trimmed[index].isDigit()) return false
+    while (index >= 0 && trimmed[index].isDigit()) index--
+    return index >= 0 && (trimmed[index] == 'd' || trimmed[index] == 'D')
 }
 
 @Composable
@@ -837,9 +863,9 @@ private fun HistoryCard(entry: HistoryEntry, onClick: () -> Unit) {
             }
             Text(
                 text = if (entry.isBoolean) {
-                    if (entry.total != 0L) "true" else "false"
+                    if (entry.total != 0.0) "true" else "false"
                 } else {
-                    entry.total.toString()
+                    formatNumber(entry.total)
                 },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold

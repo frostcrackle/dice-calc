@@ -84,7 +84,7 @@ object DiceEngine {
 }
 
 internal sealed interface Expr {
-    fun eval(context: EvalContext): Long
+    fun eval(context: EvalContext): Double
     val isBoolean: Boolean get() = false
 }
 
@@ -92,12 +92,12 @@ internal class EvalContext(val values: List<IntArray>) {
     val details = mutableListOf<RollDetail>()
 }
 
-private class Literal(private val value: Long) : Expr {
-    override fun eval(context: EvalContext): Long = value
+private class Literal(private val value: Double) : Expr {
+    override fun eval(context: EvalContext): Double = value
 }
 
 private class Negate(private val child: Expr) : Expr {
-    override fun eval(context: EvalContext): Long = -child.eval(context)
+    override fun eval(context: EvalContext): Double = -child.eval(context)
 }
 
 private enum class Op {
@@ -113,48 +113,36 @@ private class Binary(
     override val isBoolean: Boolean
         get() = op == Op.GT || op == Op.GE || op == Op.LT || op == Op.LE || op == Op.EQ || op == Op.NE
 
-    override fun eval(context: EvalContext): Long {
+    override fun eval(context: EvalContext): Double {
         val a = left.eval(context)
         val b = right.eval(context)
         return when (op) {
-            Op.ADD -> exact { Math.addExact(a, b) }
-            Op.SUB -> exact { Math.subtractExact(a, b) }
-            Op.MUL -> exact { Math.multiplyExact(a, b) }
+            Op.ADD -> finite(a + b)
+            Op.SUB -> finite(a - b)
+            Op.MUL -> finite(a * b)
             Op.DIV -> {
-                if (b == 0L) throw DiceParseException("Division by zero.")
-                a / b
+                if (b == 0.0) throw DiceParseException("Division by zero.")
+                finite(a / b)
             }
-            Op.POW -> pow(a, b)
-            Op.GT -> if (a > b) 1L else 0L
-            Op.GE -> if (a >= b) 1L else 0L
-            Op.LT -> if (a < b) 1L else 0L
-            Op.LE -> if (a <= b) 1L else 0L
-            Op.EQ -> if (a == b) 1L else 0L
-            Op.NE -> if (a != b) 1L else 0L
+            Op.POW -> {
+                val result = Math.pow(a, b)
+                if (result.isNaN()) {
+                    throw DiceParseException("The result is not a number.")
+                }
+                finite(result)
+            }
+            Op.GT -> if (a > b) 1.0 else 0.0
+            Op.GE -> if (a >= b) 1.0 else 0.0
+            Op.LT -> if (a < b) 1.0 else 0.0
+            Op.LE -> if (a <= b) 1.0 else 0.0
+            Op.EQ -> if (a == b) 1.0 else 0.0
+            Op.NE -> if (a != b) 1.0 else 0.0
         }
     }
 
-    private fun pow(base: Long, exponent: Long): Long {
-        if (exponent < 0L) throw DiceParseException("The exponent must be non-negative.")
-        var result = 1L
-        var current = base
-        var remaining = exponent
-        while (remaining > 0L) {
-            if (remaining and 1L == 1L) {
-                result = exact { Math.multiplyExact(result, current) }
-            }
-            remaining = remaining shr 1
-            if (remaining > 0L) {
-                current = exact { Math.multiplyExact(current, current) }
-            }
-        }
-        return result
-    }
-
-    private fun exact(block: () -> Long): Long = try {
-        block()
-    } catch (e: ArithmeticException) {
-        throw DiceParseException("The result is too large.")
+    private fun finite(value: Double): Double {
+        if (!value.isFinite()) throw DiceParseException("The result is too large.")
+        return value
     }
 }
 
@@ -164,10 +152,10 @@ private class DiceNode(
     private val statsId: String?,
     private val statsName: String
 ) : Expr {
-    override fun eval(context: EvalContext): Long {
+    override fun eval(context: EvalContext): Double {
         val values = context.values[specIndex]
         context.details.add(RollDetail(label, values.toList(), statsId, statsName))
-        return values.sumOf { it.toLong() }
+        return values.sumOf { it.toLong() }.toDouble()
     }
 }
 
@@ -318,13 +306,41 @@ private class Parser(
     }
 
     private fun parseNumberOrDie(): Expr {
-        val count = parseUnsignedInt()
+        val rawNumber = parseNumberLiteral()
         skipWhitespace()
         return when (peek()) {
-            'd', 'D' -> parseDice(count)
-            '{' -> parseBracedDie(count)
-            else -> Literal(count.toLong())
+            'd', 'D' -> parseDice(wholeNumber(rawNumber, "Dice count"))
+            '{' -> parseBracedDie(wholeNumber(rawNumber, "Dice count"))
+            else -> {
+                val value = rawNumber.toDoubleOrNull() ?: fail("Invalid number.")
+                if (!value.isFinite()) fail("That number is too large.")
+                Literal(value)
+            }
         }
+    }
+
+    private fun parseNumberLiteral(): String {
+        val start = pos
+        while (pos < source.length && source[pos].isDigit()) pos++
+        if (pos < source.length && source[pos] == '.') {
+            pos++
+            val decimalStart = pos
+            while (pos < source.length && source[pos].isDigit()) pos++
+            if (decimalStart == pos) fail("Expected digits after the decimal point.")
+        }
+        if (start == pos) fail("Expected a number.")
+        return source.substring(start, pos)
+    }
+
+    private fun wholeNumber(text: String, label: String): Int {
+        val value = text.toDoubleOrNull() ?: fail("Invalid number.")
+        if (!value.isFinite() || value % 1.0 != 0.0) {
+            fail("$label must be a whole number.")
+        }
+        if (value < 1.0 || value > Int.MAX_VALUE.toDouble()) {
+            fail("$label is out of range.")
+        }
+        return value.toInt()
     }
 
     private fun parseDice(count: Int): Expr {

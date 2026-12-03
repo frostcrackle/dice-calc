@@ -10,11 +10,15 @@ import java.util.Random
 
 class DiceEngineTest {
 
+    private fun assertClose(expected: Double, actual: Double) {
+        assertEquals(expected, actual, 1e-9)
+    }
+
     @Test
     fun standardExpressionStaysInRange() {
         repeat(200) {
             val result = DiceEngine.roll("d6 + d4 + d100", emptyList(), Random(it.toLong()))
-            assertTrue("total was ${result.total}", result.total in 3L..110L)
+            assertTrue("total was ${result.total}", result.total in 3.0..110.0)
             assertEquals(3, result.details.size)
         }
     }
@@ -23,23 +27,36 @@ class DiceEngineTest {
     fun percentDieIsOneToOneHundred() {
         repeat(100) {
             val result = DiceEngine.roll("d%", emptyList(), Random(it.toLong()))
-            assertTrue(result.total in 1L..100L)
+            assertTrue(result.total in 1.0..100.0)
         }
     }
 
     @Test
     fun arithmeticPrecedenceAndParentheses() {
-        assertEquals(20L, DiceEngine.roll("(2+3)*4", emptyList()).total)
+        assertClose(20.0, DiceEngine.roll("(2+3)*4", emptyList()).total)
 
         val result = DiceEngine.roll("2d6 + 3 * 2", emptyList(), Random(7L))
-        assertEquals(result.details.first().subtotal + 6, result.total)
+        assertClose(result.details.first().subtotal.toDouble() + 6, result.total)
+    }
+
+    @Test
+    fun divisionKeepsDecimals() {
+        val parsed = DiceEngine.parse("d100 / 5", emptyList())
+        val result = parsed.rollWithRaw(listOf(intArrayOf(42)))
+        assertClose(8.4, result.total)
+    }
+
+    @Test
+    fun decimalLiteralsWork() {
+        assertClose(6.0, DiceEngine.roll("1.5 * 4", emptyList()).total)
+        assertClose(2.75, DiceEngine.roll("2.5 + 0.25", emptyList()).total)
     }
 
     @Test
     fun inlineCustomFaces() {
         repeat(50) {
             val result = DiceEngine.roll("d{1,1,2}", emptyList(), Random(it.toLong()))
-            assertTrue(result.total == 1L || result.total == 2L)
+            assertTrue(result.total == 1.0 || result.total == 2.0)
         }
     }
 
@@ -54,8 +71,8 @@ class DiceEngineTest {
         var sixes = 0
         repeat(1_000) {
             val total = DiceEngine.roll("1{Loaded}", listOf(loaded), Random(it.toLong())).total
-            if (total == 1L) ones++
-            if (total == 6L) sixes++
+            if (total == 1.0) ones++
+            if (total == 6.0) sixes++
         }
         assertTrue("expected more ones than sixes", ones > sixes * 3)
     }
@@ -69,7 +86,7 @@ class DiceEngineTest {
         )
         val result = DiceEngine.roll("10{Coin}", listOf(coin), Random(3L))
         assertEquals(10, result.details.single().values.size)
-        assertEquals(result.details.single().values.sumOf { it.toLong() }, result.total)
+        assertClose(result.details.single().values.sumOf { it.toLong() }.toDouble(), result.total)
     }
 
     @Test
@@ -123,7 +140,7 @@ class DiceEngineTest {
                 intArrayOf(100)
             )
         )
-        assertEquals(110L, result.total)
+        assertClose(110.0, result.total)
         assertEquals(listOf(6, 4, 100), result.details.map { it.values.single() })
     }
 
@@ -135,21 +152,22 @@ class DiceEngineTest {
             faces = listOf(DieFace(1, 3), DieFace(6, 1))
         )
         val parsed = DiceEngine.parse("1{Loaded}", listOf(loaded))
-        assertEquals(1L, parsed.rollWithRaw(listOf(intArrayOf(1))).total)
-        assertEquals(1L, parsed.rollWithRaw(listOf(intArrayOf(3))).total)
-        assertEquals(6L, parsed.rollWithRaw(listOf(intArrayOf(4))).total)
+        assertClose(1.0, parsed.rollWithRaw(listOf(intArrayOf(1))).total)
+        assertClose(1.0, parsed.rollWithRaw(listOf(intArrayOf(3))).total)
+        assertClose(6.0, parsed.rollWithRaw(listOf(intArrayOf(4))).total)
     }
 
     @Test
     fun exponentiationWorksWithBothOperators() {
-        assertEquals(8L, DiceEngine.roll("2^3", emptyList()).total)
-        assertEquals(8L, DiceEngine.roll("2**3", emptyList()).total)
-        assertEquals(512L, DiceEngine.roll("2^3^2", emptyList()).total)
-        assertEquals(-4L, DiceEngine.roll("-2^2", emptyList()).total)
+        assertClose(8.0, DiceEngine.roll("2^3", emptyList()).total)
+        assertClose(8.0, DiceEngine.roll("2**3", emptyList()).total)
+        assertClose(512.0, DiceEngine.roll("2^3^2", emptyList()).total)
+        assertClose(-4.0, DiceEngine.roll("-2^2", emptyList()).total)
+        assertClose(0.5, DiceEngine.roll("2^-1", emptyList()).total)
 
         val parsed = DiceEngine.parse("d4 ^ 2", emptyList())
         val result = parsed.rollWithRaw(listOf(intArrayOf(4)))
-        assertEquals(16L, result.total)
+        assertClose(16.0, result.total)
     }
 
     @Test
@@ -157,27 +175,38 @@ class DiceEngineTest {
         val gt = DiceEngine.parse("d6 > 3", emptyList())
         val trueResult = gt.rollWithRaw(listOf(intArrayOf(4)))
         assertTrue(trueResult.isBoolean)
-        assertEquals(1L, trueResult.total)
-        assertEquals(0L, gt.rollWithRaw(listOf(intArrayOf(3))).total)
+        assertClose(1.0, trueResult.total)
+        assertClose(0.0, gt.rollWithRaw(listOf(intArrayOf(3))).total)
 
-        assertTrue(DiceEngine.parse("d6 >= 3", emptyList())
-            .rollWithRaw(listOf(intArrayOf(3))).total == 1L)
-        assertTrue(DiceEngine.parse("d6 <= 3", emptyList())
-            .rollWithRaw(listOf(intArrayOf(3))).total == 1L)
-        assertTrue(DiceEngine.parse("d6 = 3", emptyList())
-            .rollWithRaw(listOf(intArrayOf(3))).total == 1L)
-        assertTrue(DiceEngine.parse("d6 == 3", emptyList())
-            .rollWithRaw(listOf(intArrayOf(3))).total == 1L)
-        assertTrue(DiceEngine.parse("d6 < 3", emptyList())
-            .rollWithRaw(listOf(intArrayOf(2))).total == 1L)
-        assertTrue(DiceEngine.parse("d6 != 3", emptyList())
-            .rollWithRaw(listOf(intArrayOf(2))).total == 1L)
-    }
-
-    @Test
-    fun negativeExponentIsRejected() {
-        assertThrows(DiceParseException::class.java) {
-            DiceEngine.roll("2^-1", emptyList())
-        }
+        assertClose(
+            1.0,
+            DiceEngine.parse("d6 >= 3", emptyList())
+                .rollWithRaw(listOf(intArrayOf(3))).total
+        )
+        assertClose(
+            1.0,
+            DiceEngine.parse("d6 <= 3", emptyList())
+                .rollWithRaw(listOf(intArrayOf(3))).total
+        )
+        assertClose(
+            1.0,
+            DiceEngine.parse("d6 = 3", emptyList())
+                .rollWithRaw(listOf(intArrayOf(3))).total
+        )
+        assertClose(
+            1.0,
+            DiceEngine.parse("d6 == 3", emptyList())
+                .rollWithRaw(listOf(intArrayOf(3))).total
+        )
+        assertClose(
+            1.0,
+            DiceEngine.parse("d6 < 3", emptyList())
+                .rollWithRaw(listOf(intArrayOf(2))).total
+        )
+        assertClose(
+            1.0,
+            DiceEngine.parse("d6 != 3", emptyList())
+                .rollWithRaw(listOf(intArrayOf(2))).total
+        )
     }
 }

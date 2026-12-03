@@ -2,7 +2,6 @@ package io.github.frostcrackle.dicecalc.ui
 
 import android.os.Build
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,12 +22,14 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -70,6 +72,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
     var showInfo by remember { mutableStateOf(false) }
     var showKey by remember { mutableStateOf(false) }
     var keyDraft by remember { mutableStateOf(viewModel.apiKey) }
+    var paletteMenuExpanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -111,41 +114,57 @@ fun SettingsScreen(viewModel: MainViewModel) {
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Column {
-                    AppPalette.entries.forEach { palette ->
-                        val available = palette != AppPalette.MATERIAL_YOU ||
-                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                        Row(
+                Box {
+                    OutlinedButton(
+                        onClick = { paletteMenuExpanded = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = available) {
-                                    viewModel.updatePalette(palette)
-                                }
-                                .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .background(palettePreview(palette), CircleShape)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(palette.label(), style = MaterialTheme.typography.bodyLarge)
-                                if (palette == AppPalette.MATERIAL_YOU &&
-                                    Build.VERSION.SDK_INT < Build.VERSION_CODES.S
-                                ) {
-                                    Text(
-                                        "Needs Android 12 or newer",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            RadioButton(
-                                selected = viewModel.palette == palette,
+                                .size(20.dp)
+                                .background(palettePreview(viewModel.palette), CircleShape)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            viewModel.palette.label(),
+                            modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.Start
+                        )
+                        Text("▾")
+                    }
+                    DropdownMenu(
+                        expanded = paletteMenuExpanded,
+                        onDismissRequest = { paletteMenuExpanded = false }
+                    ) {
+                        AppPalette.entries.forEach { palette ->
+                            val available = palette != AppPalette.MATERIAL_YOU ||
+                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                            DropdownMenuItem(
+                                text = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(20.dp)
+                                                .background(palettePreview(palette), CircleShape)
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column {
+                                            Text(palette.label())
+                                            if (!available) {
+                                                Text(
+                                                    "Needs Android 12 or newer",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
                                 onClick = {
-                                    if (available) viewModel.updatePalette(palette)
+                                    if (available) {
+                                        viewModel.updatePalette(palette)
+                                        paletteMenuExpanded = false
+                                    }
                                 },
                                 enabled = available
                             )
@@ -160,7 +179,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
                             style = MaterialTheme.typography.bodyLarge
                         )
                         Text(
-                            "Pure black in dark mode; accent colors stay the same.",
+                            "Pure void. Only the background changes; accent and button colors stay the same.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

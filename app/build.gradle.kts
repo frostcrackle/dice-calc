@@ -5,7 +5,7 @@ plugins {
 }
 
 val releaseVersionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
-val releaseVersionName = (System.getenv("VERSION_NAME") ?: "0.4.1").removePrefix("v")
+val releaseVersionName = (System.getenv("VERSION_NAME") ?: "0.4.2").removePrefix("v")
 
 android {
     namespace = "io.github.frostcrackle.dicecalc"

@@ -58,10 +58,11 @@ fun DieEditorScreen(
         mutableStateOf(initial.faces.map { FaceDraft(it.value.toString(), it.weight.toString()) })
     }
     var error by remember(initial.id) { mutableStateOf<String?>(null) }
+    var nameError by remember(initial.id) { mutableStateOf<String?>(null) }
 
     fun attemptSave(): String? {
         val trimmedName = name.trim()
-        if (trimmedName.isEmpty()) return "Give the die a name."
+        if (trimmedName.isEmpty()) return "Name required"
         if (drafts.isEmpty()) return "Add at least one face."
         val faces = mutableListOf<DieFace>()
         drafts.forEachIndexed { index, draft ->
@@ -92,7 +93,13 @@ fun DieEditorScreen(
                     TextButton(
                         onClick = {
                             val problem = attemptSave()
-                            error = problem
+                            if (problem == "Name required") {
+                                nameError = "Name required"
+                                error = null
+                            } else {
+                                nameError = null
+                                error = problem
+                            }
                         }
                     ) {
                         Text("Save")
@@ -109,14 +116,29 @@ fun DieEditorScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Name") },
-                    supportingText = { Text("Use it in an expression as 2{Name}.") },
-                    singleLine = true
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    nameError?.let { message ->
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = {
+                            name = it
+                            if (nameError != null && it.isNotBlank()) {
+                                nameError = null
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Name") },
+                        supportingText = { Text("Use it in an expression as 2{Name}.") },
+                        singleLine = true,
+                        isError = nameError != null
+                    )
+                }
             }
 
             item {

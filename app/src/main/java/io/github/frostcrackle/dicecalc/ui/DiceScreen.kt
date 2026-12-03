@@ -126,7 +126,7 @@ fun DiceScreen(viewModel: MainViewModel) {
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text("Delete ${die.name}?") },
-            text = { Text("Expressions that use this die will stop working until you add it again.") },
+            text = { Text("Are you sure?") },
             confirmButton = {
                 TextButton(
                     onClick = {

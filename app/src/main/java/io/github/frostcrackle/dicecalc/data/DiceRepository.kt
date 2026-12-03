@@ -77,7 +77,7 @@ class DiceRepository(context: Context) {
                         add(
                             HistoryEntry(
                                 expression = expression,
-                                total = item.optLong("total", 0L),
+                                total = item.optDouble("total", 0.0),
                                 timestamp = item.optLong("timestamp", 0L),
                                 isBoolean = item.optBoolean("isBoolean", false)
                             )

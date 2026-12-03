@@ -25,14 +25,14 @@ data class RollDetail(
 
 data class RollResult(
     val expression: String,
-    val total: Long,
+    val total: Double,
     val details: List<RollDetail>,
     val isBoolean: Boolean = false
 )
 
 data class HistoryEntry(
     val expression: String,
-    val total: Long,
+    val total: Double,
     val timestamp: Long,
     val isBoolean: Boolean = false
 )
@@ -45,7 +45,7 @@ fun newCustomDie(): CustomDie = CustomDie(
 
 fun validateCustomDie(die: CustomDie, allDice: List<CustomDie>): String? {
     val name = die.name.trim()
-    if (name.isEmpty()) return "Give the die a name."
+    if (name.isEmpty()) return "Name required"
     if (name.length > 40) return "Keep the name under 40 characters."
     if (name.contains('{') || name.contains('}')) return "A name cannot contain { or }."
     if (looksLikeFaceList(name)) return "A name cannot be a list of numbers."
