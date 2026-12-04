@@ -1,15 +1,14 @@
 # Dice Calc
 
-A small Android dice calculator. No ads, no tracking. It runs fully offline unless you
-optionally add a Random.org API key.
+A small Android dice calculator, without ads or tracking. It runs fully offline, unless you add a Random.org API key.
 
 ## Expressions
 
 ```
 d6 + d4 + d100
 2d6 + 3
-(2 + 3) * 4
-d%
+(2 + 3d5) * 4
+d% / 2
 d{1,1,2,2,3,6}
 2{My Weighted Die}
 ```
@@ -18,49 +17,22 @@ d{1,1,2,2,3,6}
 - `d{1,1,2}` — a die whose faces are the listed values. Repeating a value makes it more likely.
 - `{Name}` / `2{Name}` / `2d{Name}` — a named custom die created in the Dice tab. `{Name}` rolls
   one, `2{Name}` rolls two; the leading number is just the dice count.
-- `+ - * /`, `^` or `**` for exponents, and parentheses. Division returns decimals; decimal
-  literals such as `1.5` are accepted.
+- `+ - * /`, `^` or `**` for exponents, and parentheses.
 - `>`, `>=`, `<`, `<=`, `=`, `==`, `!=` — comparisons return true or false.
 - Unary `+` / `-`.
 
-Examples: `d4 ^ 2` returns 1, 4, 9 or 16; `d6 >= 4` returns true or false.
+Ex: `d4 ^ 2` returns 1, 4, 9 or 16; `d6 >= 4` returns true or false.
 
-The Roll screen has a calculator-style keypad: numbers, dice, arithmetic, exponent, parenthesis,
-comparison keys, backspace/clear, and a Roll button. Tapping a number and then a die inserts a
-count, so `98` followed by `d100` becomes `98d100`. The expression display wraps up to three
-lines, so long expressions remain editable and selectable.
+Features:
 
-Holding backspace deletes once immediately, repeats at 3 characters/second after 0.75 seconds,
-and speeds up to 10 characters/second after another 3 seconds.
-
-Up to four custom dice appear in a row above the comparison keys. Star dice in the Dice tab to
-choose which ones; empty slots are shown greyed out.
-
-Settings also has an OLED black option: pure black surfaces in dark mode while keeping the
-selected accent palette.
-
-**Roll N times** repeats the current expression up to 100 times and shows the totals. With
-Random.org enabled the batch is sent as one API request, but it still consumes Random.org bits
-and counts against the key's quota.
-
-## Appearance and statistics
-
-Settings has a theme mode (System, Light, Dark) and color palettes: Mint, Ocean, Ember, Grape,
-Slate, or Material You (Android 12+). An OLED option makes dark-mode backgrounds pure black
-without changing accent or button colors.
-
-The Stats tab records face frequencies for standard dice, custom dice and inline face dice.
-Statistics are stored locally and can be cleared without affecting roll history.
+Calculator-style Roll screen, multi-line support
+Custom dice
+Pure black background, for OLED screens
+Get your own random.org api key for pure atmospheric noise (optional). Leave the field blank for pseudo-randomness.
+Roll N times (at the cost of your random.org api bits and quota)
+Statistics for recent rolls
 
 ## Randomness
-
-By default the app uses Android's `SecureRandom`. It is a cryptographically strong local PRNG;
-it is not physical entropy.
-
-You can optionally paste a personal Random.org API key in **Settings → Random.org** to use
-RANDOM.ORG's atmospheric-noise values. The key can stay saved while the **Use Random.org**
-switch is off; in that case rolls use `SecureRandom` and no network request is made. If the
-network, key, or quota fails, the app falls back to `SecureRandom` and shows a fallback notice.
 
 The APK includes the `INTERNET` permission so this optional feature can work. Android grants
 that permission at install time; the app does not make a network request while Random.org is
